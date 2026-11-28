@@ -1,113 +1,20 @@
 // Secondary and tool controls for Sienna's 2D UI kit:
-//   - inkButton():  secondary action lettered in ink with a cached painted brush underline
+//   - inkButton():  a secondary action: a key cut from card stock and lettered in ink (ui/key.js)
 //   - segmented():  one choice of several (tabs or radio group) with roving tabindex + arrow keys, drawn
-//                   as a record-player switch with a painted key that slides to the choice, or as a
-//                   card's divider tabs (variant 'tabs', see ui/crate.js)
-//   - stamp():      icon tool with terracotta oil-stamp on-state and a card tooltip (never title=)
-import { dabCluster, TONES } from '../brushpaint.js';
-import { COLORS, injectTokens } from './tokens.js';
+//                   as a record-player switch with a key that slides to the choice, or as a card's
+//                   divider tabs (variant 'tabs', see ui/crate.js)
+//   - stamp():      an icon tool on a round key cap, which stays down, terracotta, while it is on; with a
+//                   card tooltip (never title=)
+import { injectTokens } from './tokens.js';
 import { cardGrain } from './paper.js';
 import { injectCrateCss } from './crate.js';
 import { icon } from './icons.js';
+import { keyButton } from './key.js';
 import { fontReady, onLettering } from '../style.js';
-
-// ---- Cached painted strokes ----
-const underlineCache = new Map();
-let stampDotUrl = null;
-let stampHoverUrl = null;
-const stats = { paints: 0, hits: 0 };
-
-export function inputsStats() {
-  return { paints: stats.paints, hits: stats.hits, underlines: underlineCache.size };
-}
-
-function getUnderlineUrl(color, seed = 11) {
-  const bucket = Math.abs(seed) % 5 + 1;
-  const key = `${color}-${bucket}`;
-  const cached = underlineCache.get(key);
-  if (cached) {
-    stats.hits++;
-    return cached;
-  }
-  const tones = color === COLORS.danger ? [COLORS.danger] : TONES.hot;
-  const url = dabCluster(180, 14, {
-    tones,
-    seed: 500 + bucket * 13,
-    rows: 1,
-    tilt: 0.03,
-    overlap: 0.56,
-    minCols: 3,
-    impasto: 0.45,
-    even: true,
-    solid: true,
-    scale: 1.5,
-  });
-  underlineCache.set(key, url);
-  stats.paints++;
-  return url;
-}
-
-function getStampDotUrl(hot) {
-  if (hot && stampDotUrl) { stats.hits++; return stampDotUrl; }
-  if (!hot && stampHoverUrl) { stats.hits++; return stampHoverUrl; }
-  const url = dabCluster(44, 44, {
-    tones: hot ? TONES.hot : TONES.track,
-    seed: hot ? 73 : 79,
-    rows: 2,
-    tilt: 0.14,
-    overlap: 0.58,
-    minCols: 1,
-    impasto: hot ? 0.52 : 0.25,
-    even: hot,
-    soft: !hot,
-    solid: true,
-    scale: 1.5,
-  });
-  stats.paints++;
-  if (hot) stampDotUrl = url;
-  else stampHoverUrl = url;
-  return url;
-}
 
 let tipSeq = 0;
 
 const INPUTS_CSS = `
-/* ---- inkButton ---- */
-.ui-ink { position: relative; display: inline-flex; align-items: center; gap: var(--sienna-space-2);
-  border: 0; padding: var(--sienna-space-1) var(--sienna-space-2) calc(var(--sienna-space-2) + 2px);
-  margin: 0; background: none; cursor: pointer; user-select: none;
-  font-family: var(--sienna-font); color: var(--sienna-indigo); line-height: 1.05; letter-spacing: .02em;
-  transition: color var(--sienna-dur-fast) var(--sienna-ease-out), transform var(--sienna-dur-fast) var(--sienna-ease-pop), opacity var(--sienna-dur-fast); }
-.ui-ink--sm { font-size: var(--sienna-text-md); }
-.ui-ink--md { font-size: var(--sienna-text-lg); }
-.ui-ink--lg { font-size: var(--sienna-text-xl); }
-.ui-ink--danger { color: var(--sienna-danger); }
-.ui-ink-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; }
-.ui-ink--spin .ui-ink-icon { animation: ui-spin 900ms linear infinite; }
-@keyframes ui-spin { to { transform: rotate(360deg); } }
-.ui-ink-label { position: relative; white-space: nowrap; }
-.ui-ink-line { position: absolute; left: 2px; right: 2px; bottom: 0; height: 9px; pointer-events: none;
-  background-size: 100% 100%; background-repeat: no-repeat;
-  opacity: 0; transform: scaleX(0.75) translateY(2px); transform-origin: left center;
-  transition: opacity var(--sienna-dur-fast) var(--sienna-ease-out), transform var(--sienna-dur-fast) var(--sienna-ease-out); }
-.ui-ink:not(:disabled):hover,
-.ui-ink:not(:disabled).is-hover { color: var(--sienna-terracotta); transform: translateY(-1.5px); }
-.ui-ink--danger:not(:disabled):hover,
-.ui-ink--danger:not(:disabled).is-hover { color: var(--sienna-danger); }
-.ui-ink:not(:disabled):hover .ui-ink-line,
-.ui-ink:not(:disabled).is-hover .ui-ink-line,
-.ui-ink.is-on .ui-ink-line,
-.ui-ink[aria-current="page"] .ui-ink-line { opacity: 1; transform: scaleX(1) translateY(0); }
-.ui-ink.is-on,
-.ui-ink[aria-current="page"] { color: var(--sienna-terracotta); }
-.ui-ink--danger.is-on { color: var(--sienna-danger); }
-.ui-ink:not(:disabled):active { transform: translateY(0) scale(.98); }
-.ui-ink:focus { outline: none; }
-.ui-ink:focus-visible,
-.ui-ink.is-focus { border-radius: 6px 10px 8px 10px / 10px 6px 10px 8px; box-shadow: var(--sienna-focus-ring); }
-.ui-ink:disabled,
-.ui-ink.is-disabled { cursor: not-allowed; opacity: var(--sienna-disabled); transform: none; }
-
 /* ---- segmented: a switch, or divider tabs (crate.js) ---- */
 .ui-seg { display: inline-flex; flex-wrap: wrap; align-items: center; }
 .ui-seg-chip { position: relative; display: inline-flex; align-items: center; justify-content: center;
@@ -138,37 +45,42 @@ const INPUTS_CSS = `
 .ui-seg--switch .ui-seg-chip:focus-visible,
 .ui-seg--switch .ui-seg-chip.is-focus { box-shadow: var(--sienna-focus-ring); }
 
-/* ---- stamp ---- */
-.ui-stamp { position: relative; display: inline-flex; align-items: center; justify-content: center;
+/* ---- stamp: a round key cap ---- */
+.ui-stamp { --cap-face: var(--sienna-paper); --cap-edge: var(--sienna-edge); --cap-y: 0px; --cap-drop: 2px;
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
   width: 36px; height: 36px; border: 0; padding: 0; margin: 0; background: none; cursor: pointer;
-  color: var(--sienna-indigo); user-select: none;
-  transition: color var(--sienna-dur-fast) var(--sienna-ease-out), transform var(--sienna-dur-fast) var(--sienna-ease-pop), opacity var(--sienna-dur-fast); }
+  color: var(--sienna-indigo); user-select: none; -webkit-tap-highlight-color: transparent;
+  transition: color var(--sienna-dur-fast) var(--sienna-ease-out), opacity var(--sienna-dur-fast); }
 .ui-stamp--sm { width: 30px; height: 30px; }
 .ui-stamp--lg { width: 44px; height: 44px; }
-.ui-stamp-dab { position: absolute; inset: 0; background-size: 100% 100%; background-repeat: no-repeat;
-  pointer-events: none; opacity: 0; transition: opacity var(--sienna-dur-fast) var(--sienna-ease-out); }
-.ui-stamp-dab--hot { filter: drop-shadow(var(--sienna-shadow-rest)); }
-.ui-stamp-ico { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; }
+.ui-stamp-cap { position: absolute; inset: 3px 3px 5px; border-radius: 50%; pointer-events: none;
+  background: var(--sienna-grain, none), var(--cap-face); background-blend-mode: var(--cap-blend, normal);
+  box-shadow: 0 0 0 1px var(--cap-ring, rgba(120, 90, 58, 0.3)), inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 calc(var(--cap-drop) - var(--cap-y)) 0 var(--cap-edge),
+    0 calc(var(--cap-drop) - var(--cap-y) + 2px) 4px rgba(36, 25, 18, 0.2);
+  transform: translateY(var(--cap-y));
+  transition: transform 120ms var(--sienna-ease-out), box-shadow 120ms var(--sienna-ease-out),
+    background-color var(--sienna-dur-fast); }
+.ui-stamp-ico { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center;
+  transform: translateY(calc(var(--cap-y) - 1px)); transition: transform 120ms var(--sienna-ease-out); }
 .ui-stamp:not(:disabled):hover,
-.ui-stamp:not(:disabled).is-hover { color: var(--sienna-terracotta); transform: translateY(-1.5px) rotate(var(--sienna-tilt-sm)); }
-.ui-stamp:not(:disabled):hover .ui-stamp-dab--warm,
-.ui-stamp:not(:disabled).is-hover .ui-stamp-dab--warm { opacity: 0.9; }
+.ui-stamp:not(:disabled).is-hover { color: var(--sienna-terracotta); --cap-y: -1px; }
 .ui-stamp.is-on,
-.ui-stamp[aria-pressed="true"] { color: var(--sienna-paper); }
+.ui-stamp[aria-pressed="true"],
 .ui-stamp.is-on:not(:disabled):hover,
-.ui-stamp[aria-pressed="true"]:not(:disabled):hover { color: var(--sienna-paper); }
-.ui-stamp.is-on .ui-stamp-dab--hot,
-.ui-stamp[aria-pressed="true"] .ui-stamp-dab--hot { opacity: 1; }
-.ui-stamp:not(:disabled):active { transform: translateY(0) scale(.94); }
+.ui-stamp[aria-pressed="true"]:not(:disabled):hover { color: var(--sienna-paper); --cap-y: 1px;
+  --cap-face: var(--sienna-terracotta); --cap-edge: #6c2819; --cap-ring: transparent; --cap-blend: soft-light; }
+.ui-stamp:not(:disabled):active { --cap-y: 2px; }
 .ui-stamp:focus { outline: none; }
 .ui-stamp:focus-visible::after,
-.ui-stamp.is-focus::after { content: ''; position: absolute; inset: -3px; pointer-events: none;
-  border-radius: 50% 46% 52% 48% / 48% 52% 46% 50%; box-shadow: var(--sienna-focus-ring); }
+.ui-stamp.is-focus::after { content: ''; position: absolute; inset: 0 0 1px; pointer-events: none;
+  border-radius: 50%; box-shadow: var(--sienna-focus-ring); }
 .ui-stamp:disabled,
-.ui-stamp.is-disabled { cursor: not-allowed; opacity: var(--sienna-disabled); transform: none; }
+.ui-stamp.is-disabled { cursor: not-allowed; opacity: var(--sienna-disabled); }
 .ui-stamp--spin .ui-stamp-ico { animation: ui-spin 900ms linear infinite; }
+@keyframes ui-spin { to { transform: rotate(360deg); } }
 
-/* ---- painted tooltip ---- */
+/* ---- card tooltip ---- */
 .ui-tip-wrap { position: absolute; left: 50%; bottom: calc(100% + var(--sienna-space-2)); z-index: var(--sienna-z-modal);
   transform: translateX(-50%) translateY(4px); pointer-events: none; opacity: 0; visibility: hidden;
   filter: drop-shadow(var(--sienna-shadow-rest));
@@ -197,7 +109,7 @@ function injectInputsCss() {
   document.head.appendChild(st);
 }
 
-// Secondary action lettered in ink with a cached painted brush underline on hover & selection.
+// A secondary action: a paper key. `selected` holds it down, indigo (a choice that is on).
 export function inkButton(label, {
   icon: iconName = null,
   selected = false,
@@ -205,49 +117,15 @@ export function inkButton(label, {
   disabled = false,
   size = 'md',
   onClick = null,
-  seed = 11,
   ariaLabel = null,
 } = {}) {
   injectInputsCss();
-  const el = document.createElement('button');
-  el.type = 'button';
-  el.className = `ui-ink ui-ink--${size}${danger ? ' ui-ink--danger' : ''}${selected ? ' is-on' : ''}`;
-  if (ariaLabel) el.setAttribute('aria-label', ariaLabel);
-  if (disabled) el.disabled = true;
-
-  let icoWrap = null;
-  if (iconName) {
-    icoWrap = document.createElement('span');
-    icoWrap.className = 'ui-ink-icon';
-    const icoPx = size === 'sm' ? 16 : size === 'lg' ? 24 : 20;
-    icoWrap.appendChild(icon(iconName, { size: icoPx }));
-    el.appendChild(icoWrap);
-  }
-
-  const textEl = document.createElement('span');
-  textEl.className = 'ui-ink-label';
-  textEl.textContent = String(label ?? '');
-  el.appendChild(textEl);
-
-  const line = document.createElement('span');
-  line.className = 'ui-ink-line';
-  line.setAttribute('aria-hidden', 'true');
-  line.style.backgroundImage = `url(${getUnderlineUrl(danger ? COLORS.danger : COLORS.terracotta, seed)})`;
-  el.appendChild(line);
-
-  if (onClick) {
-    el.addEventListener('click', (e) => {
-      if (el.disabled) return;
-      onClick(e);
-    });
-  }
-
-  el.setLabel = (next) => { textEl.textContent = String(next ?? ''); };
+  const el = keyButton(label, { size, tone: danger ? 'paper danger' : 'paper', icon: iconName, disabled, onClick, ariaLabel });
+  el.classList.add('ui-ink', `ui-ink--${size}`);
+  if (danger) el.classList.add('ui-ink--danger');
+  el.querySelector('.ui-key-label').classList.add('ui-ink-label');
+  el.classList.toggle('is-on', !!selected);
   el.setSelected = (on) => { el.classList.toggle('is-on', !!on); };
-  el.setDisabled = (on) => { el.disabled = !!on; };
-  el.setSpinning = (on) => { el.classList.toggle('ui-ink--spin', !!on); };
-  el.destroy = () => {};
-
   return el;
 }
 
@@ -407,7 +285,7 @@ export function segmented(options, {
   };
 }
 
-// Hand-drawn icon tool stamp with terracotta on-state and painted tooltip (never native title=).
+// An icon tool on a round key cap, with a card tooltip (never native title=). A toggle stays down while on.
 export function stamp(iconName, {
   label = '',
   toggle = false,
@@ -430,15 +308,9 @@ export function stamp(iconName, {
   el.className = `ui-stamp ui-stamp--${size}${tooltipPos === 'bottom' ? ' ui-stamp--tip-bottom' : ''}`;
   if (disabled) el.disabled = true;
 
-  const warmDab = document.createElement('span');
-  warmDab.className = 'ui-stamp-dab ui-stamp-dab--warm';
-  warmDab.setAttribute('aria-hidden', 'true');
-  warmDab.style.backgroundImage = `url(${getStampDotUrl(false)})`;
-
-  const hotDab = document.createElement('span');
-  hotDab.className = 'ui-stamp-dab ui-stamp-dab--hot';
-  hotDab.setAttribute('aria-hidden', 'true');
-  hotDab.style.backgroundImage = `url(${getStampDotUrl(true)})`;
+  const cap = document.createElement('span');
+  cap.className = 'ui-stamp-cap';
+  cap.setAttribute('aria-hidden', 'true');
 
   const icoWrap = document.createElement('span');
   icoWrap.className = 'ui-stamp-ico';
@@ -454,7 +326,7 @@ export function stamp(iconName, {
   tipWrap.appendChild(tip);
 
   el.setAttribute('aria-describedby', tipId);
-  el.append(warmDab, hotDab, icoWrap, tipWrap);
+  el.append(cap, icoWrap, tipWrap);
 
   const formatTip = () => {
     if (typeof customTip === 'function') return String(customTip(isOn));

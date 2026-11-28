@@ -26,7 +26,7 @@ await context.addInitScript(() => {
   for (const [name, kind] of [['requestAnimationFrame', 'raf'], ['setTimeout', 'timeout'], ['setInterval', 'interval']]) {
     const original = window[name].bind(window);
     window[name] = (callback, ...args) => {
-      const kit = /\/src\/ui\/(paper|brush|inputs|sheet|list|banner)\.js|\/src\/controls\.js/.test(new Error().stack || '');
+      const kit = /\/src\/ui\/(paper|key|inputs|sheet|list|banner)\.js|\/src\/controls\.js/.test(new Error().stack || '');
       return original(kit && typeof callback === 'function' ? (...values) => {
         window.__kitCallbacks[kind]++;
         return callback(...values);
@@ -46,22 +46,22 @@ try {
   await page.goto(`http://127.0.0.1:${port}/ui-lab.html`);
   await page.waitForFunction(() => window.__uiLab?.ready);
   await page.evaluate(async () => {
-    const { brushButton } = await import('/src/ui/brush.js');
+    const { keyButton } = await import('/src/ui/key.js');
     const { createMenu } = await import('/src/menu.js');
     const { createSettingsPanel } = await import('/src/settings-panel.js');
     const check = (on, message) => { if (!on) throw Error(message); };
     const tick = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    const b = brushButton('Start');
+    const b = keyButton('Start');
     document.body.append(b);
     for (const lines of [['Two', 'lines'], ['Three', 'painted', 'lines']]) {
       b.setLabel(lines, { fontPx: 32 });
       await tick();
-      check(b.querySelectorAll('.ui-brush-line').length === lines.length, 'multi-line label count');
+      check(b.querySelectorAll('.ui-key-line').length === lines.length, 'multi-line label count');
       const box = b.getBoundingClientRect();
-      check([...b.querySelectorAll('.ui-brush-line')].every(line => {
+      check([...b.querySelectorAll('.ui-key-line')].every(line => {
         const r = line.getBoundingClientRect();
         return r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom;
-      }), 'multi-line text left plate');
+      }), 'multi-line text left its key');
     }
     b.setCurrent(true);
     check(b.getAttribute('aria-current') === 'true' && !b.hasAttribute('aria-pressed') && b.classList.contains('is-on'), 'navigation semantics');
@@ -98,15 +98,15 @@ try {
     let calls = 0, resolveRestock;
     const panel = createSettingsPanel({ onRestock: () => { calls++; return new Promise(resolve => { resolveRestock = resolve; }); } });
     panel.show(true);
-    const restock = document.querySelector('.st-btn .ui-brush');
+    const restock = document.querySelector('.st-btn .ui-key');
     check(restock.getAttribute('aria-description') && !restock.hasAttribute('title'), 'Restock description');
     const pending = panel.restock();
-    check(restock.disabled && restock.classList.contains('ui-brush--spin'), 'Restock busy state');
+    check(restock.disabled && restock.classList.contains('ui-key--spin'), 'Restock busy state');
     await panel.restock();
     check(calls === 1, 'duplicate Restock request');
     resolveRestock({ ok: true });
     await pending;
-    check(!restock.disabled && !restock.classList.contains('ui-brush--spin') && restock.textContent === 'Done!', 'Restock success');
+    check(!restock.disabled && !restock.classList.contains('ui-key--spin') && restock.textContent === 'Done!', 'Restock success');
     await new Promise(resolve => setTimeout(resolve, 1900));
     check(restock.textContent === 'Restock', 'Done reset');
     const failed = panel.restock();
@@ -115,28 +115,32 @@ try {
     check(restock.textContent === 'Restock' && !restock.disabled && !restock.classList.contains('is-on'), 'Restock failure');
     const throwing = createSettingsPanel({ onRestock: () => { throw Error('offline'); } });
     await throwing.restock();
-    const last = [...document.querySelectorAll('.st-btn .ui-brush')].at(-2);
-    check(last.textContent === 'Restock' && !last.disabled && !last.classList.contains('ui-brush--spin'), 'Restock rejection');
+    const last = [...document.querySelectorAll('.st-btn .ui-key')].at(-2);
+    check(last.textContent === 'Restock' && !last.disabled && !last.classList.contains('ui-key--spin'), 'Restock rejection');
   });
-  console.log('PASS brush/menu: two/three lines, string/empty labels, current/pressed API, 5-per-side, empty shelves, Home callbacks');
-  console.log('PASS utilities: painted icon signs, accessible description, busy spinner/guard, Done reset, failure and rejection');
+  console.log('PASS keys/menu: two/three lines, string/empty labels, current/pressed API, 5-per-side, empty shelves, Home callbacks');
+  console.log('PASS utilities: icon keys, accessible description, busy spinner/guard, Done reset, failure and rejection');
 
   await page.goto(`http://127.0.0.1:${port}/?shot=1&wc=0&at=home`);
   await page.waitForFunction(() => !!window.__seek);
   await page.evaluate(() => window.__seek(30));
   await page.waitForTimeout(500);
-  const repaint = await page.evaluate(async () => {
-    const { brushStats } = await import('/src/ui/brush.js');
+  // the keys are plain CSS: a lettering change re-letters every one of them, and paints nothing
+  const relettered = await page.evaluate(async () => {
+    const { paperStats } = await import('/src/ui/paper.js');
     const { settings } = await import('/src/settings.js');
-    const visible = [...document.querySelectorAll('.ui-brush')].filter(b => b.offsetWidth && b.offsetHeight).length;
-    const before = brushStats().repaints;
+    const keys = () => [...document.querySelectorAll('.ui-key')].filter(b => b.offsetWidth && b.offsetHeight);
+    const paints = paperStats().paints;
     settings.set('font', 'kaushan');
     await document.fonts.load('64px "Kaushan Script"');
     await new Promise(resolve => setTimeout(resolve, 300));
-    return { visible, delta: brushStats().repaints - before };
+    return { visible: keys().length, inFace: keys().filter(b => /Kaushan/.test(getComputedStyle(b).fontFamily)).length,
+      painted: paperStats().paints - paints, images: keys().filter(b => b.querySelector('canvas, img')).length };
   });
-  assert.equal(repaint.delta, repaint.visible, 'lettering must repaint each visible plate exactly once');
-  console.log(`PASS lettering: ${repaint.delta}/${repaint.visible} plates repainted exactly once`);
+  assert.ok(relettered.visible >= 3, 'the shelf, Restock and Settings keys are on screen');
+  assert.equal(relettered.inFace, relettered.visible, 'every visible key takes the new lettering');
+  assert.equal(relettered.painted + relettered.images, 0, 'a lettering change paints nothing for the keys');
+  console.log(`PASS lettering: ${relettered.inFace}/${relettered.visible} keys re-lettered, nothing painted`);
   await page.locator('.mn.l button').first().click();
   await page.evaluate(() => {
     const music = window.__siennaDebug.music, command = music.command.bind(music);
@@ -165,8 +169,6 @@ await page.waitForTimeout(300);
 const check = await page.evaluate(async () => {
   const { createCaption } = await import('/src/controls.js');
   const { paperStats } = await import('/src/ui/paper.js');
-  const { brushStats } = await import('/src/ui/brush.js');
-  const { inputsStats } = await import('/src/ui/inputs.js');
   const { setOverlayOpen, overlayOpen } = await import('/src/ui/sheet.js');
   const commands = [];
   const c = createCaption({ onCommand: (cmd) => commands.push(cmd), onQueue() {}, onLyrics() {} });
@@ -176,7 +178,7 @@ const check = await page.evaluate(async () => {
   c.setState(state, { real: true });
   await c.ready();
   await new Promise(r => setTimeout(r, 200));
-  const stats = () => JSON.stringify([paperStats(), brushStats(), inputsStats()]);
+  const stats = () => JSON.stringify(paperStats());
   const before = stats();
   if (window.__homePaints.lines) throw Error('the progress line is plain CSS: the tag paints no canvas');
   const box = JSON.stringify(c.el.getBoundingClientRect().toJSON());
@@ -278,9 +280,9 @@ console.log('PASS live overlays: Search, Settings, Queue, Lyrics, collection and
     c.setState({ ready: true, signedIn: false }, { real: true });
     window.__signInFixture = c;
   });
-  assert.equal(await page.locator('.cad-tag .ui-brush:visible').count(), 1);
+  assert.equal(await page.locator('.cad-tag .ui-key:visible').count(), 1);
   await page.evaluate(() => window.__siennaDebug.tour.restart());
-  assert.equal(await page.locator('.cad-tag .ui-brush:visible').count(), 0);
+  assert.equal(await page.locator('.cad-tag .ui-key:visible').count(), 0);
   assert.equal(await page.locator('.tr-stage:not(.tr-ghost) button').filter({ hasText: /^Sign in$/ }).count(), 1);
   await page.keyboard.press('Escape');
   await page.evaluate(() => { window.__signInFixture.el.remove(); delete window.__signInFixture; });
@@ -394,7 +396,7 @@ console.log('PASS live overlays: Search, Settings, Queue, Lyrics, collection and
       await page.mouse.move(width / 2, height / 2);
       await page.evaluate(() => window.__seek(30));
       await page.waitForTimeout(300);
-      const bounds = await page.locator('.st-btn .ui-brush-label').evaluateAll(labels => labels.map(label => {
+      const bounds = await page.locator('.st-btn .ui-key-label').evaluateAll(labels => labels.map(label => {
         const range = document.createRange();
         range.selectNodeContents(label);
         const r = range.getBoundingClientRect();

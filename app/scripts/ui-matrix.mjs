@@ -83,7 +83,7 @@ const ALL_SURFACES = [
   // UI kit lab (Phase 2)
   'lab-tokens',
   'lab-paper',
-  'lab-brush',
+  'lab-keys',
   'lab-ink',
   'lab-segmented',
   'lab-stamps',
@@ -98,7 +98,7 @@ const ALL_SURFACES = [
 const LAB_SECTION_SURFACES = [
   'lab-tokens',
   'lab-paper',
-  'lab-brush',
+  'lab-keys',
   'lab-ink',
   'lab-segmented',
   'lab-stamps',
@@ -246,7 +246,7 @@ async function captureHomeSurfaces(page, vw, vh, fontKey, shotDir) {
     });
   }
 
-  // 2. home-signin (guest mode with real=true so the SIGN IN brush plate shows)
+  // 2. home-signin (guest mode with real=true so the Sign in key shows)
   if (want.has('home-signin')) {
     await page.evaluate(async () => {
       const d = window.__siennaDebug;
@@ -255,8 +255,7 @@ async function captureHomeSurfaces(page, vw, vh, fontKey, shotDir) {
     });
     await page.waitForFunction(() => {
       const btn = document.querySelector('.cad-tag > .turn > button');
-      const plate = btn?.querySelector('.plate, .ui-brush-plate');
-      return btn && btn.style.display !== 'none' && plate && plate.style.backgroundImage;
+      return btn && btn.style.display !== 'none' && btn.offsetWidth > 0;
     }, null, { timeout: 10000 });
     await wait(250);
     await snap('home-signin');
@@ -481,7 +480,7 @@ async function captureHomeSurfaces(page, vw, vh, fontKey, shotDir) {
     await wait(750);
 
     const openPage = async (id) => {
-      await domClick(page, `.st-side :is(.ui-ink, .st-w)[data-page="${id}"]`);
+      await domClick(page, `.st-side :is(.crate-tab, .ui-ink, .st-w)[data-page="${id}"]`);
       await page.waitForFunction((p) => document.querySelector('.st-page.on')?.dataset.page === p, id, { timeout: 5000 });
       await wait(450);
     };

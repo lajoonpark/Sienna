@@ -17,7 +17,7 @@ page.on('pageerror', e => errors.push(e.message));
 const wait = ms => page.waitForTimeout(ms);
 const pass = text => console.log(`PASS ${text}`);
 const shot = name => page.screenshot({ path: `${out}/${name}.png` });
-const rail = id => page.locator(`.st-side .ui-ink[data-page="${id}"]`);
+const rail = id => page.locator(`.st-side .crate-tab[data-page="${id}"]`);
 const active = () => page.locator('.st-page.on');
 const tourAction = name => page.locator('.tr-stage:not(.tr-ghost)').getByRole('button', { name, exact: true });
 const tuck = async expected => assert.equal(await page.locator('.cad-tag').evaluate(el => el.classList.contains('tucked')), expected);
@@ -45,7 +45,7 @@ try {
     const { createTour } = await import('/src/tour.js');
     const { createCaption } = await import('/src/controls.js');
     const { settings } = await import('/src/settings.js');
-    const { brushButton, brushStats } = await import('/src/ui/brush.js');
+    const { keyButton } = await import('/src/ui/key.js');
     const { paperStats } = await import('/src/ui/paper.js');
     const f = window.fixture = { settings, showWebGLError, listeners: [], accounts: [], keys: [], signIns: 0, signOuts: 0, retries: 0,
       loginItem: false, loginMode: 'normal', loginCalls: [], loginRejections: 0,
@@ -91,9 +91,9 @@ try {
     f.panel.show(true);
     f.tour = createTour({ music: f.music, playerBox: () => ({ right: innerWidth - 40, bottom: innerHeight + 80 }) });
     f.tour.setState(f.state);
-    f.witness = brushButton('Lettering witness', { seed: 913 });
+    f.witness = keyButton('Lettering witness');
     document.body.appendChild(f.witness);
-    f.stats = () => ({ paper: paperStats(), brush: brushStats() });
+    f.stats = () => ({ paper: paperStats() });
     window.addEventListener('keydown', e => f.keys.push(e.key));
     await Promise.all([document.fonts.ready, f.caption.ready()]);
   });
@@ -130,14 +130,17 @@ try {
   await page.evaluate(() => fixture.panel.open('look')); await wait(700);
   const lettering = active().getByRole('radiogroup', { name: 'Lettering', exact: true });
   assert.equal(await lettering.getByRole('radio', { checked: true }).innerText(), 'Amatic');
-  const beforeFont = await page.evaluate(() => fixture.stats().brush.repaints);
+  const beforeFont = await page.evaluate(() => fixture.stats().paper.paints);
   await lettering.getByRole('radio', { name: 'Caveat', exact: true }).click();
   await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--sienna-font').includes('Caveat'));
   await wait(750);
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('sienna.settings')).font), 'caveat');
-  const plates = await page.locator('.ui-brush').evaluateAll(els => els.filter(el => el.offsetWidth).length);
-  assert.equal(plates, 2, 'the witness and the Settings sign are on screen');
-  assert.equal((await page.evaluate(() => fixture.stats().brush.repaints)) - beforeFont, plates, 'every visible painted plate repaints exactly once');
+  const keys = await page.locator('.ui-key').evaluateAll(els => els.filter(el => el.offsetWidth)
+    .map(el => /Caveat/.test(getComputedStyle(el).fontFamily) || /Alegreya/.test(getComputedStyle(el).fontFamily)));
+  assert.ok(keys.length >= 2, 'the witness and the Settings key are on screen');
+  assert.equal(keys.every(Boolean), true, 'every visible key takes the new lettering (keycaps keep the serif)');
+  assert.equal(await page.evaluate(() => /Caveat/.test(getComputedStyle(fixture.witness).fontFamily)), true);
+  assert.equal((await page.evaluate(() => fixture.stats().paper.paints)) - beforeFont, 0, 'a lettering change paints nothing: the keys are plain CSS');
   await lettering.getByRole('radio', { name: 'Amatic', exact: true }).click();
   await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--sienna-font').includes('Amatic'));
   await wait(500);
@@ -355,12 +358,12 @@ try {
       assert.ok(disc.x >= 0 && disc.y >= 0 && disc.x + disc.width <= width && disc.y + disc.height <= height, `${step} record badge fits ${width}x${height}: ${JSON.stringify(disc)}`);
       const progress = await page.locator('.tr-prog').boundingBox();
       assert.equal(box.x < progress.x + progress.width && box.x + box.width > progress.x && box.y < progress.y + progress.height && box.y + box.height > progress.y, false, `${step} keeps clear of the progress row`);
-      assert.equal(await page.locator('.tr-stage:not(.tr-ghost) button:not(.ui-ink):not(.ui-brush)').count(), 0);
+      assert.equal(await page.locator('.tr-stage:not(.tr-ghost) button:not(.ui-key)').count(), 0);
       await tuck(true);
       await shot(`tour-${step}-${width}x${height}`);
     };
     await checkNote('welcome');
-    assert.equal(await tourAction('Sign in').evaluate(el => el.classList.contains('ui-brush')), true);
+    assert.equal(await tourAction('Sign in').evaluate(el => el.classList.contains('ui-key') && !el.classList.contains('ui-ink')), true, 'Sign in is the one main key');
     const signIns = await page.getByRole('button', { name: 'Sign in', exact: true }).evaluateAll(buttons => buttons.filter(el => {
       if (!el.getClientRects().length) return false;
       for (let p = el; p; p = p.parentElement) if (+getComputedStyle(p).opacity === 0 || getComputedStyle(p).visibility === 'hidden') return false;

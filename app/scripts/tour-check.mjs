@@ -123,7 +123,7 @@ ok('not again after it was finished');
 // Settings > Tour > Show it again
 await page.keyboard.press('ControlOrMeta+Comma');
 await wait(500);
-await page.locator('.st-side .ui-ink[data-page="tour"]').click();   // the Tour page on the rail
+await page.locator('.st-side .crate-tab[data-page="tour"]').click();   // the Tour page on the rail
 await wait(300);
 await page.locator('.st-settings .ui-ink', { hasText: 'Show it again' }).click();
 await wait(500);

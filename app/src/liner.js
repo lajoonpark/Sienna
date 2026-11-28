@@ -41,23 +41,20 @@ const CSS = `
   border-bottom: 2px solid var(--sienna-indigo); }
 .ln-qtitle { display: flex; align-items: center; justify-content: space-between; gap: var(--sienna-space-3);
   font: 700 var(--sienna-text-xl)/1.1 var(--sienna-font); color: var(--sienna-indigo); }
-.ln-qbox:not(.is-floating) .ln-qtitle > .crate-sign { padding: 0; background-image: none !important; filter: none; color: var(--sienna-indigo); }
+.ln-qbox:not(.is-floating) .ln-qtitle > .crate-sign { padding: 0; background: none; box-shadow: none; color: var(--sienna-indigo); }
 .ln-qbox > .ui-list { min-height: 0; flex: 1; overflow: clip; }
 .ln-qbox .ui-list-scroll { min-height: 0; }
 .ln-qbox > .ui-list-foot { position: absolute; left: 0; right: 0; top: calc(100% + var(--sienna-space-3) + 2px);
   justify-content: center; padding: 0; border: 0; }
 .ln-qclose { display: flex; align-items: center; gap: var(--sienna-space-3); }
 .ln-qclose .ui-ink[hidden] { display: none; }
-/* the carousel: no card, the sleeves float on the dimmed shop under a painted sign */
+/* the carousel: no card, the sleeves float on the dimmed shop under a sign */
 .ln-qbox.is-floating { inset: 0; width: auto; max-height: none; margin: 0;
   padding: var(--sienna-space-5) var(--sienna-space-6) var(--sienna-space-5); }
 .ln-qbox.is-floating > .ui-paper-layer { display: none; }
 .ln-qbox.is-floating > .ln-qtop { margin: 0 min(3vw, var(--sienna-space-8)); padding: 0; border: 0; position: relative; z-index: 2; }
 .ln-qbox.is-floating .ln-qtitle > .crate-sign { font-size: var(--sienna-text-xl); color: var(--sienna-paper); }
-.ln-qbox.is-floating :is(.ln-qclose .ui-ink, .ln-qclose .ui-stamp) { color: var(--sienna-on-night);
-  text-shadow: 0 2px 6px rgba(10, 4, 8, 0.7); font-size: var(--sienna-text-md); }
-.ln-qbox.is-floating .ln-qclose .ui-stamp { filter: drop-shadow(0 2px 4px rgba(10, 4, 8, 0.7)); }
-.ln-qbox.is-floating :is(.ln-qclose .ui-ink:hover, .ln-qclose .ui-stamp:hover) { color: #f0b49c; }
+.ln-qbox.is-floating .ln-qclose .ui-ink { font-size: var(--sienna-text-md); }
 .ln-qbox.is-floating .ui-list-note { color: var(--sienna-on-night); justify-content: center; }
 .ln-qbox.is-floating > .ui-list-foot { display: none; }
 .ln-qveil.show .ln-qbox.is-floating > .ln-qtop { animation: ln-sign-in 320ms var(--sienna-ease-out) both; }
@@ -127,7 +124,7 @@ export function createLiner({ music, onQueueOpen = null, onQueueCovers = null, o
   document.body.appendChild(qveil);
   const qBackdrop = qveil.querySelector('.ln-qbackdrop');
   const qBox = qveil.querySelector('.ln-qbox');
-  signboard(qveil.querySelector('.ln-qtitle > span'), { seed: 61 });
+  signboard(qveil.querySelector('.ln-qtitle > span'));
   const qCloseWrap = qveil.querySelector('.ln-qclose');
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const queueList = createList({ label: 'Up next', pinNowPlaying: true, showNowBadge: true,

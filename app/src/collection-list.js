@@ -1,7 +1,7 @@
 import { setOverlayOpen } from './ui/sheet.js';
 import { createList } from './ui/list.js';
 import { segmented, inkButton, stamp } from './ui/inputs.js';
-import { brushButton } from './ui/brush.js';
+import { keyButton } from './ui/key.js';
 import { paperSurface } from './ui/paper.js';
 import { cardMotion } from './ui/crate.js';
 import { paintedCoverURL } from './coverpaint.js';
@@ -35,7 +35,7 @@ export function createCollectionList({ onPlay, onShuffle = null, music = null } 
   const title = document.createElement('div'); title.className = 'cl-btitle';
   const count = document.createElement('div'); count.className = 'cl-bcount';
   text.append(title, count);
-  const play = brushButton('Play', { onClick: () => pick(0) });
+  const play = keyButton('Play', { icon: 'play', onClick: () => pick(0) });
   const shuffle = inkButton('Shuffle', { size: 'sm', icon: 'shuffle', onClick: triggerShuffle });
   const closeBtn = stamp('close', { label: 'Close', tooltip: 'Close (Esc)', tooltipPos: 'bottom', onClick: () => close() });
   header.append(cover, text, play, shuffle, closeBtn);

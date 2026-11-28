@@ -270,7 +270,7 @@ try {
   assert.ok(queueCaptionBounds.y >= queueCoverBounds.y + queueCoverBounds.height, 'the queue caption sits below the centered cover');
   assert.equal(await queueSheet.evaluate(el => el.classList.contains('is-floating')), true);
   assert.equal(await queueSheet.locator('.ui-paper-layer').evaluate(el => getComputedStyle(el).display), 'none', 'the carousel floats with no card behind it');
-  assert.equal(await page.locator('.ln-qveil .ln-qtitle > .crate-sign').evaluate(el => el.style.backgroundImage.startsWith('url(')), true, 'its name hangs on a painted sign');
+  assert.equal(await page.locator('.ln-qveil .ln-qtitle > .crate-sign').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(45, 49, 88)', 'its name stands on an indigo sign board');
   assert.equal(await page.locator('.ln-qveil .la-place').innerText(), '2 of 3');
   assert.equal(await queueWheel.locator('.la-stage').evaluate(el => parseFloat(getComputedStyle(el).perspective) > 0), true);
   assert.match(await queueCover(2).evaluate(el => el.style.transform), /translateZ.*rotateY/);

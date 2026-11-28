@@ -14,8 +14,8 @@ import {
   COLORS, TYPE, SPACE, TILT, ELEVATION, MOTION, Z, CONTRAST_PAIRS, injectTokens,
 } from './ui/tokens.js';
 import { paperSurface, paperStats } from './ui/paper.js';
-import { brushButton, brushStats } from './ui/brush.js';
-import { inkButton, segmented, stamp, inputsStats } from './ui/inputs.js';
+import { keyButton } from './ui/key.js';
+import { inkButton, segmented, stamp } from './ui/inputs.js';
 import { icon, ICON_NAMES } from './ui/icons.js';
 import { createSheet, overlayOpen, onOverlay } from './ui/sheet.js';
 import { createList, listStats } from './ui/list.js';
@@ -312,14 +312,14 @@ function buildComposedTag({ variant = 'shop' } = {}) {
   });
   update();
   caption.show(true, true);
-  return { el: wrap, caption, signInBtn: caption.el.querySelector('.ui-brush') };
+  return { el: wrap, caption, signInBtn: caption.el.querySelector('.ui-key') };
 }
 
 // ---- Compare mode (?compare): 4 columns, one per lettering ----
 async function buildCompareView(samples) {
   root.classList.add('lab-compare-wrap');
 
-  // Ensure all 4 letterings are loaded before measuring plates
+  // Ensure all 4 letterings are loaded before anything is measured
   await Promise.all(
     Object.values(FONTS).map((f) => document.fonts?.load(`34px ${f.family}`).catch(() => {})),
   );
@@ -354,14 +354,14 @@ async function buildCompareView(samples) {
     // Sheet title
     col.appendChild(el('div', 'lab-compare-sheet-title', 'Settings — Look'));
 
-    // Brush plates
-    const plateRow = el('div', 'lab-row lab-row--tight');
-    const p1 = brushButton('Quick picks', { size: 'md', tone: 'ink', seed: 19 + colIdx * 3 });
-    const p2 = brushButton('Done', { size: 'sm', tone: 'hot', seed: 29 + colIdx * 3 });
-    plateRow.append(p1, p2);
-    col.appendChild(plateRow);
+    // Keys
+    const keyRow = el('div', 'lab-row lab-row--tight');
+    const p1 = keyButton('Quick picks', { size: 'md', tone: 'ink' });
+    const p2 = keyButton('Done', { size: 'sm', tone: 'hot' });
+    keyRow.append(p1, p2);
+    col.appendChild(keyRow);
 
-    // Ink words
+    // Paper keys
     const inkRow = el('div', 'lab-row lab-row--tight');
     inkRow.append(
       inkButton('Restock', { icon: 'restock', size: 'sm' }),
@@ -393,13 +393,12 @@ async function buildCompareView(samples) {
 
     grid.appendChild(col);
     paperSurface(col, { seed: 13 + colIdx * 11, elevation: 'rest', amp: 4, cap: 8 });
-    cols.push({ key, col, plates: [p1, p2, tag.signInBtn], seg, miniList, tag });
+    cols.push({ key, col, keys: [p1, p2, tag.signInBtn], seg, miniList, tag });
   });
 
   // Repaint after layout settles so each column measures its own --sienna-font cleanly
   await document.fonts?.ready;
   for (const c of cols) {
-    for (const p of c.plates) p.repaint(true);
     c.seg.repaint(true);
     c.miniList.repaint(true);
   }
@@ -408,7 +407,7 @@ async function buildCompareView(samples) {
     mode: 'compare',
     ready: true,
     leaks,
-    stats: () => ({ paper: paperStats(), brush: brushStats(), inputs: inputsStats(), list: listStats() }),
+    stats: () => ({ paper: paperStats(), list: listStats() }),
     cols,
   };
 }
@@ -421,7 +420,7 @@ async function buildFullLab(samples) {
     leaks,
     overlayOpen,
     onOverlay,
-    stats: () => ({ paper: paperStats(), brush: brushStats(), inputs: inputsStats(), list: listStats() }),
+    stats: () => ({ paper: paperStats(), list: listStats() }),
     components: {},
   };
 
@@ -430,7 +429,7 @@ async function buildFullLab(samples) {
   const hLeft = el('div');
   hLeft.append(
     el('h1', 'lab-header-title', 'Sienna UI Kit Lab'),
-    el('p', 'lab-header-sub', 'One card, one brush, two voices — every shared component over a painted backdrop.'),
+    el('p', 'lab-header-sub', 'One card, one key, two voices — every shared component over a painted backdrop.'),
   );
   const hRight = el('div', 'lab-header-controls');
   const currentKey = Object.entries(FONTS).find(([, f]) => f === LETTERING)?.[0] ?? settings.get('font') ?? 'amatic';
@@ -459,8 +458,8 @@ async function buildFullLab(samples) {
   const SECTIONS = [
     ['lab-tokens', 'Tokens'],
     ['lab-paper', 'Paper'],
-    ['lab-brush', 'Brush plates'],
-    ['lab-ink', 'Ink words'],
+    ['lab-keys', 'Keys'],
+    ['lab-ink', 'Paper keys'],
     ['lab-segmented', 'Segmented'],
     ['lab-stamps', 'Stamps'],
     ['lab-icons', 'Icons'],
@@ -628,35 +627,35 @@ async function buildFullLab(samples) {
   }
 
   // ============================================================================
-  // 3. BRUSH PLATES
+  // 3. KEYS
   // ============================================================================
   {
     const { sec } = makeSection(
-      'lab-brush',
-      'Brush plates',
-      'Used by: shelf words, Home, Sign in, and each surface’s one primary action.',
+      'lab-keys',
+      'Keys',
+      'Used by: shelf names, Home, Sign in, and each surface’s one primary action.',
       { seed: 29 },
     );
 
-    sec.appendChild(el('div', 'lab-subhead', 'Sizes, tones & flipped right-edge plates'));
+    sec.appendChild(el('div', 'lab-subhead', 'Sizes & tones'));
     const row1 = el('div', 'lab-row');
-    const bSm = brushButton('Play album', { size: 'sm', tone: 'ink', seed: 11 });
-    const bMd = brushButton('Quick picks', { size: 'md', tone: 'ink', seed: 17 });
-    const bLg = brushButton('Sign in', { size: 'lg', tone: 'ink', seed: 23 });
-    const bHot = brushButton('Done', { size: 'md', tone: 'hot', seed: 31 });
-    const bFlip = brushButton('Listen again', { size: 'md', tone: 'ink', flipX: true, seed: 37 });
-    const bDanger = brushButton('Yes, sign out', { size: 'sm', tone: 'danger', seed: 41 });
+    const bSm = keyButton('Play album', { size: 'sm', tone: 'ink' });
+    const bMd = keyButton('Quick picks', { size: 'md', tone: 'ink' });
+    const bLg = keyButton('Sign in', { size: 'lg', tone: 'ink' });
+    const bHot = keyButton('Done', { size: 'md', tone: 'hot' });
+    const bFlip = keyButton('Restock', { size: 'md', tone: 'paper', icon: 'restock' });
+    const bDanger = keyButton('Yes, sign out', { size: 'sm', tone: 'danger' });
     row1.append(bSm, bMd, bLg, bHot, bFlip, bDanger);
     sec.appendChild(row1);
 
     sec.appendChild(el('div', 'lab-subhead', 'States (static for visual review)'));
     const states = el('div', 'lab-states');
     const stateList = [
-      ['Rest', brushButton('Quick picks', { size: 'md', tone: 'ink', seed: 53 })],
-      ['Hover', (() => { const b = brushButton('Quick picks', { size: 'md', tone: 'ink', seed: 53 }); b.classList.add('is-hover'); return b; })()],
-      ['On / Selected', brushButton('Quick picks', { size: 'md', tone: 'ink', seed: 53, pressed: true })],
-      ['Focus', (() => { const b = brushButton('Quick picks', { size: 'md', tone: 'ink', seed: 53 }); b.classList.add('is-focus'); return b; })()],
-      ['Disabled', brushButton('Quick picks', { size: 'md', tone: 'ink', seed: 53, disabled: true })],
+      ['Rest', keyButton('Quick picks', { size: 'md', tone: 'ink' })],
+      ['Hover', (() => { const b = keyButton('Quick picks', { size: 'md', tone: 'ink' }); b.classList.add('is-hover'); return b; })()],
+      ['On / Selected', keyButton('Quick picks', { size: 'md', tone: 'ink', pressed: true })],
+      ['Focus', (() => { const b = keyButton('Quick picks', { size: 'md', tone: 'ink' }); b.classList.add('is-focus'); return b; })()],
+      ['Disabled', keyButton('Quick picks', { size: 'md', tone: 'ink', disabled: true })],
     ];
     for (const [lbl, btn] of stateList) {
       const cell = el('div', 'lab-state-cell');
@@ -665,43 +664,43 @@ async function buildFullLab(samples) {
     }
     sec.appendChild(states);
     const multiline = el('div', 'lab-row');
-    const twoLine = brushButton(['Forgotten', 'favourites'], { size: 'lg', seed: 43 });
-    const threeLine = brushButton(['Songs for', 'a quiet', 'Sunday'], { size: 'lg', seed: 47 });
+    const twoLine = keyButton(['Forgotten', 'favourites'], { size: 'lg' });
+    const threeLine = keyButton(['Songs for', 'a quiet', 'Sunday'], { size: 'lg' });
     threeLine.setCurrent(true);
     multiline.append(twoLine, threeLine);
     sec.appendChild(multiline);
 
-    lab.components.brush = [bSm, bMd, bLg, bHot, bFlip, bDanger, twoLine, threeLine, ...stateList.map((x) => x[1])];
+    lab.components.keys = [bSm, bMd, bLg, bHot, bFlip, bDanger, twoLine, threeLine, ...stateList.map((x) => x[1])];
   }
 
   // ============================================================================
-  // 4. INK WORDS
+  // 4. PAPER KEYS
   // ============================================================================
   {
     const { sec } = makeSection(
       'lab-ink',
-      'Ink words',
-      'Used by: top-right utilities (Restock, Settings), Settings rail, Shuffle, and Retry actions.',
+      'Paper keys',
+      'Used by: top-right utilities (Restock, Settings), Settings actions, Shuffle, and Retry actions.',
       { seed: 37 },
     );
 
     sec.appendChild(el('div', 'lab-subhead', 'Variants & with icons'));
     const r1 = el('div', 'lab-row');
-    const iRestock = inkButton('Restock', { icon: 'restock', size: 'md', seed: 3 });
-    const iSettings = inkButton('Settings', { icon: 'settings', size: 'md', seed: 5 });
-    const iShuffle = inkButton('Shuffle', { icon: 'shuffle', size: 'sm', seed: 7 });
-    const iDanger = inkButton('Sign out', { danger: true, size: 'md', seed: 9 });
+    const iRestock = inkButton('Restock', { icon: 'restock', size: 'md' });
+    const iSettings = inkButton('Settings', { icon: 'settings', size: 'md' });
+    const iShuffle = inkButton('Shuffle', { icon: 'shuffle', size: 'sm' });
+    const iDanger = inkButton('Sign out', { danger: true, size: 'md' });
     r1.append(iRestock, iSettings, iShuffle, iDanger);
     sec.appendChild(r1);
 
     sec.appendChild(el('div', 'lab-subhead', 'States (static)'));
     const states = el('div', 'lab-states');
     const inkStates = [
-      ['Rest', inkButton('Playback', { size: 'md', seed: 11 })],
-      ['Hover', (() => { const b = inkButton('Playback', { size: 'md', seed: 11 }); b.classList.add('is-hover'); return b; })()],
-      ['Selected', inkButton('Playback', { size: 'md', seed: 11, selected: true })],
-      ['Focus', (() => { const b = inkButton('Playback', { size: 'md', seed: 11 }); b.classList.add('is-focus'); return b; })()],
-      ['Disabled', inkButton('Playback', { size: 'md', seed: 11, disabled: true })],
+      ['Rest', inkButton('Playback', { size: 'md' })],
+      ['Hover', (() => { const b = inkButton('Playback', { size: 'md' }); b.classList.add('is-hover'); return b; })()],
+      ['Selected', inkButton('Playback', { size: 'md', selected: true })],
+      ['Focus', (() => { const b = inkButton('Playback', { size: 'md' }); b.classList.add('is-focus'); return b; })()],
+      ['Disabled', inkButton('Playback', { size: 'md', disabled: true })],
     ];
     for (const [lbl, btn] of inkStates) {
       const cell = el('div', 'lab-state-cell');
@@ -814,7 +813,7 @@ async function buildFullLab(samples) {
     }
     sec.append(offRow, onRow);
 
-    sec.appendChild(el('div', 'lab-subhead', 'States (static, showing painted tooltips)'));
+    sec.appendChild(el('div', 'lab-subhead', 'States (static, showing card tooltips)'));
     const stStates = el('div', 'lab-states lab-stamps-states');
     const sRest = stamp('shuffle', { label: 'Shuffle', toggle: true, on: false });
     const sHover = stamp('shuffle', { label: 'Shuffle', toggle: true, on: false });
@@ -999,14 +998,12 @@ async function buildFullLab(samples) {
       onClick: () => {
         confirmBox.classList.add('on');
         signOutBtn.style.display = 'none';
-        yesBtn.repaint(true);
         keepBtn.focus();
       },
     });
-    const yesBtn = brushButton('Yes, sign out', {
+    const yesBtn = keyButton('Yes, sign out', {
       size: 'sm',
       tone: 'danger',
-      seed: 97,
       onClick: () => {
         confirmBox.classList.remove('on');
         signOutBtn.style.display = '';
@@ -1034,19 +1031,17 @@ async function buildFullLab(samples) {
     sheet.body.append(rowSharp, rowCovers, rowDanger, fine);
     createScrollCue(sheet.body, { parent: sheet.footer });
 
-    const doneBtn = brushButton('Done', {
+    const doneBtn = keyButton('Done', {
       size: 'md',
       tone: 'ink',
-      seed: 31,
       onClick: () => sheet.close(),
     });
     sheet.footer.appendChild(doneBtn);
 
     const sheetStatus = el('div', 'lab-status-line', `Sheet closed · overlayOpen() = ${overlayOpen()}`);
-    const opener = brushButton('Open Settings sheet', {
+    const opener = keyButton('Open Settings sheet', {
       size: 'md',
       tone: 'ink',
-      seed: 71,
       onClick: () => sheet.open({ returnFocusTo: opener }),
     });
     const row = el('div', 'lab-row');
@@ -1172,10 +1167,9 @@ async function buildFullLab(samples) {
     };
   };
 
-  lab.mountTestBrush = (label, opts = {}) => {
-    const btn = brushButton(label, opts);
+  lab.mountTestKey = (label, opts = {}) => {
+    const btn = keyButton(label, opts);
     scratchHost.appendChild(btn);
-    btn.repaint(false);
     return {
       el: btn,
       destroy() {

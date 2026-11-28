@@ -34,7 +34,7 @@ ok(JSON.stringify(await registered()) === JSON.stringify(['Control+Alt+K', 'Cont
 // open the card and read the row
 await page.keyboard.press('ControlOrMeta+Comma');
 await wait(600);
-await page.locator('.st-side .ui-ink[data-page="shortcuts"]').click();   // the Shortcuts page on the rail
+await page.locator('.st-side .crate-tab[data-page="shortcuts"]').click();   // the Shortcuts page on the rail
 await wait(400);
 const words = () => page.evaluate(() => [...document.querySelectorAll('.st-keys .ui-ink .ui-ink-label')].map((e) => e.textContent));
 console.log('     row:', (await words()).join(' | '));

@@ -3,11 +3,11 @@
 //   2. Sheet: labelled role="dialog", aria-modal="true", focus trap (Tab / Shift+Tab),
 //      Esc close + opener focus restore, window keydown isolation, overlayOpen/onOverlay
 //   3. Segmented: arrow keys + Home/End move selection, aria-selected/aria-checked & onChange follow
-//   4. Stamps: aria-pressed toggles, painted tooltip names state & appears on keyboard focus, no title=
+//   4. Stamps: aria-pressed toggles, card tooltip names state & appears on keyboard focus, no title=
 //   5. List: keyboard cursor updates aria-activedescendant, Enter picks, 600-row batching (40 until scroll)
 //   6. Banners: role="status" (offline/restock) & role="alert" (error), action fires
-//   7. Performance: cache hit on same-size remount, sub-step resize paints nothing, lettering switch
-//      repaints each plate once, and zero rAF/timer callbacks for 2 s while idle (including open sheet)
+//   7. Performance: cache hit on same-size remount, sub-step resize paints nothing, a lettering switch
+//      re-letters every key and paints nothing, and zero rAF/timer callbacks for 2 s while idle (including open sheet)
 //
 // Usage: node scripts/ui-lab-check.mjs [out_dir]      (SIENNA_PORT=5247)
 import { chromium } from 'playwright';
@@ -46,7 +46,7 @@ try {
 
   // ---- 1. Every section renders, no overflow at 1280x720 and 1024x640 ----
   const EXPECTED_SECTIONS = [
-    'lab-tokens', 'lab-paper', 'lab-brush', 'lab-ink', 'lab-segmented',
+    'lab-tokens', 'lab-paper', 'lab-keys', 'lab-ink', 'lab-segmented',
     'lab-stamps', 'lab-icons', 'lab-list', 'lab-sheet', 'lab-banners', 'lab-tag',
   ];
   const secBoxes = await page.evaluate((ids) => ids.map((id) => {
@@ -320,33 +320,31 @@ try {
     const s3 = window.__uiLab.stats().paper;
     b.destroy();
 
-    // Brush plate same-size remount
-    const ba = window.__uiLab.mountTestBrush('Cache test', { size: 'md', tone: 'ink', seed: 901 });
-    const bs1 = window.__uiLab.stats().brush;
-    ba.destroy();
-    const bb = window.__uiLab.mountTestBrush('Cache test', { size: 'md', tone: 'ink', seed: 901 });
-    const bs2 = window.__uiLab.stats().brush;
-    bb.destroy();
+    // A key is plain CSS: mounting one paints nothing at all
+    const ka = window.__uiLab.mountTestKey('Cache test', { size: 'md', tone: 'ink' });
+    const keyImages = ka.el.querySelectorAll('canvas, img').length + (getComputedStyle(ka.el).backgroundImage.match(/url\(/g) ?? []).length;
+    ka.destroy();
+    const s4 = window.__uiLab.stats().paper;
 
     return {
       paperRemountNewPaints: s2.paints - s1.paints,
       paperRemountNewHits: s2.hits - s1.hits,
       paperSubStepPaints: s3.paints - s2.paints,
-      brushRemountNewPaints: bs2.paints - bs1.paints,
-      brushRemountNewHits: bs2.hits - bs1.hits,
+      keyPaints: s4.paints - s3.paints,
+      keyImages,
     };
   });
   assert.strictEqual(cachePerf.paperRemountNewPaints, 0, 're-showing paper at same size must paint nothing new');
   assert.ok(cachePerf.paperRemountNewHits >= 1, 're-showing paper at same size must hit cache');
   assert.strictEqual(cachePerf.paperSubStepPaints, 0, 'resize within one 8px step must paint nothing');
-  assert.strictEqual(cachePerf.brushRemountNewPaints, 0, 're-showing brush plate at same size must paint nothing new');
-  assert.ok(cachePerf.brushRemountNewHits >= 2, 're-showing brush plate must hit cold & hot plate cache');
-  ok('paper & brush cache hits on remount + zero paints on sub-step resize');
+  assert.strictEqual(cachePerf.keyPaints, 0, 'mounting a key must paint nothing');
+  assert.ok(cachePerf.keyImages <= 1, 'a key carries no picture of its own (only the shared card grain)');
+  ok('paper cache hits on remount, zero paints on sub-step resize, and keys paint nothing');
 
-  // 7c. A lettering switch repaints each visible brush plate exactly once
+  // 7c. A lettering switch re-letters every visible key, and paints nothing
   const letterPerf = await page.evaluate(async () => {
-    const visibleBrushCount = [...document.querySelectorAll('.ui-brush')].filter((b) => b.offsetWidth > 0 && b.offsetHeight > 0).length;
-    const before = window.__uiLab.stats().brush.repaints;
+    const visibleKeys = () => [...document.querySelectorAll('.ui-key')].filter((b) => b.offsetWidth > 0 && b.offsetHeight > 0);
+    const before = window.__uiLab.stats().paper.paints;
     const { settings } = await import('/src/settings.js');
     settings.set('font', 'kaushan');
     await new Promise((resolve) => {
@@ -358,7 +356,10 @@ try {
     });
     await document.fonts?.ready;
     await new Promise((r) => setTimeout(r, 150));
-    const after = window.__uiLab.stats().brush.repaints;
+    const after = window.__uiLab.stats().paper.paints;
+    const keys = visibleKeys();
+    // (the Lettering switch writes each choice in its own face, and keycaps keep the serif: neither is a .ui-key)
+    const inFace = keys.filter((b) => /Kaushan/.test(getComputedStyle(b).fontFamily)).length;
     // Switch back to amatic for clean state
     settings.set('font', 'amatic');
     await new Promise((resolve) => {
@@ -369,14 +370,12 @@ try {
       check();
     });
     await new Promise((r) => setTimeout(r, 150));
-    return { visibleBrushCount, repaintsDelta: after - before };
+    return { visible: keys.length, inFace, paints: after - before };
   });
-  assert.strictEqual(
-    letterPerf.repaintsDelta,
-    letterPerf.visibleBrushCount,
-    `lettering switch repainted ${letterPerf.repaintsDelta} times for ${letterPerf.visibleBrushCount} visible plates`,
-  );
-  ok(`lettering switch repainted each visible plate exactly once (${letterPerf.repaintsDelta}/${letterPerf.visibleBrushCount})`);
+  assert.ok(letterPerf.visible > 10, 'the lab shows its keys');
+  assert.strictEqual(letterPerf.inFace, letterPerf.visible, `${letterPerf.inFace} of ${letterPerf.visible} visible keys took the new lettering`);
+  assert.strictEqual(letterPerf.paints, 0, 'a lettering switch paints nothing');
+  ok(`lettering switch re-lettered every visible key and painted nothing (${letterPerf.inFace}/${letterPerf.visible})`);
 
   // 7d. Idle check: with pointer still, zero rAF or timer callbacks run for 2 s after settling
   await wait(400);

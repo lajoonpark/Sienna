@@ -23,7 +23,7 @@ import { smoothWheel } from './ui/smooth-scroll.js';
 import { settings } from './settings.js';
 import { shortcuts } from './shortcuts.js';
 import { paperSurface } from './ui/paper.js';
-import { brushButton } from './ui/brush.js';
+import { keyButton } from './ui/key.js';
 import { inkButton } from './ui/inputs.js';
 import { FONTS, onLettering } from './style.js';
 import { COLORS, SPACE, injectTokens } from './ui/tokens.js';
@@ -150,8 +150,8 @@ const CSS = `
 .tr-b.pop { animation: tr-pop var(--sienna-dur-slow) var(--sienna-ease-pop) both, tr-bob var(--d, 3.2s) ease-in-out .6s infinite alternate; }
 @keyframes tr-bob { from { transform: translateY(-5px) rotate(var(--r, 0deg)); } to { transform: translateY(6px) rotate(calc(var(--r, 0deg) * -0.6)); } }
 @keyframes tr-pop { from { opacity: 0; transform: translateY(26px) scale(.5) rotate(calc(var(--r, 0deg) * 4)); } }
-.tr-b .ui-ink { font-size: inherit; transition: transform var(--sienna-dur-mid) var(--sienna-ease-pop); }
-.tr-b .ui-ink.big { font-size: var(--sienna-text-xl); }
+.tr-b .ui-key { font-size: inherit; }
+.tr-b .ui-key.big { font-size: var(--sienna-text-xl); }
 .tr-key { display: inline-flex; align-items: center; gap: var(--sienna-space-2); }
 .tr-kname { font-family: var(--sienna-serif); font-size: var(--sienna-text-md); color: var(--sienna-ink-2); }
 .tr-tick { font-size: var(--sienna-text-2xl); font-weight: bold; color: var(--sienna-terracotta); opacity: 0; transform: scale(.3) rotate(-25deg); transition: transform var(--sienna-dur-mid) var(--sienna-ease-pop), opacity var(--sienna-dur-fast); text-shadow: 0 1px 2px rgba(248,241,226,.9); }
@@ -254,7 +254,7 @@ export function createTour({ music, goHome = () => {}, isSearchOpen = () => fals
   note.appendChild(floatEl);
   const skipWrap = document.createElement('div');
   skipWrap.className = 'tr-skip';
-  const skip = inkButton('Skip tour', { seed: 53, onClick: () => finish() });
+  const skip = inkButton('Skip tour', { onClick: () => finish() });
   skipWrap.appendChild(skip);
   root.appendChild(skipWrap);
   note.addEventListener('click', (e) => e.stopPropagation());
@@ -264,16 +264,15 @@ export function createTour({ music, goHome = () => {}, isSearchOpen = () => fals
   document.fonts?.addEventListener?.('loadingdone', paintAll);
   onLettering(root, paintAll); // Settings > Lettering
 
-  // a floating word: bobbing out of step with the others, a little tilted; `big` for the main choice
-  let seed = 200;
+  // a floating key: bobbing out of step with the others, a little tilted; `big` for the main choice
   function float(text, onClick, { on = false, big = false, font = null, extra = null } = {}) {
     const click = () => {
       fx.burst(w, big ? { count: 26, power: 560 } : { count: 16, power: 380, kinds: ['splat', 'strip'], colours: [COLORS.terracotta, '#d9a441', COLORS.indigo] });
       onClick();
     };
     const w = text === 'Sign in'
-      ? brushButton(text, { seed: seed += 7, onClick: click })
-      : inkButton(text, { seed: seed += 7, onClick: click, selected: on, size: big ? 'lg' : 'md' });
+      ? keyButton(text, { onClick: click })
+      : inkButton(text, { onClick: click, selected: on, size: big ? 'lg' : 'md' });
     w.classList.add('tr-action');
     if (big) w.classList.add('big');
     if (font) w.style.fontFamily = font;

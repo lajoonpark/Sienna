@@ -17,7 +17,7 @@ import { smoothWheel } from './ui/smooth-scroll.js';
 import { FONTS } from './style.js';
 import { injectTokens } from './ui/tokens.js';
 import { inkButton, segmented } from './ui/inputs.js';
-import { brushButton } from './ui/brush.js';
+import { keyButton } from './ui/key.js';
 import { settings } from './settings.js';
 import { shortcuts, fromEvent } from './shortcuts.js';
 
@@ -26,8 +26,9 @@ const CSS = `
   line-height: 1; user-select: none; opacity: 0; transition: opacity var(--sienna-dur-slow) ease; }
 .st-btn.show { opacity: .96; }
 .st-btn-stack { display: flex; align-items: center; gap: var(--sienna-space-1); transform-style: preserve-3d; transform-origin: 100% 50%; will-change: transform; }
-.st-btn .ui-brush { pointer-events: auto; }
-.st-btn:not(.show) .ui-brush { pointer-events: none; }
+.st-btn-stack { gap: var(--sienna-space-2); }
+.st-btn .ui-key { pointer-events: auto; }
+.st-btn:not(.show) .ui-key { pointer-events: none; }
 
 .st-settings .ui-sheet-card { width: var(--ui-sheet-w); height: min(560px, calc(100dvh - var(--sienna-space-10) * 3));
   margin-top: var(--sienna-space-8); }
@@ -36,13 +37,10 @@ const CSS = `
 .st-settings .ui-sheet-body { display: flex; overflow: hidden; padding: 0; }
 .st-settings .ui-sheet-foot { display: none; }
 /* the page tabs, along the card's top edge */
-.st-side.crate-tabs .ui-ink { gap: 0; margin: 0; padding: 6px var(--sienna-space-3) 4px;
-  font-size: var(--sienna-text-md); color: var(--sienna-ink); }
-.st-side.crate-tabs .ui-ink-line { display: none; }
-.st-side.crate-tabs .ui-ink:not(:disabled):hover { transform: none; color: var(--sienna-terracotta); }
-.st-side.crate-tabs .ui-ink[aria-current="page"],
-.st-side.crate-tabs .ui-ink[aria-current="page"]:hover { padding: 10px var(--sienna-space-3) 6px; color: var(--sienna-indigo); }
-.st-side.crate-tabs .ui-ink:focus-visible { border-radius: 0; box-shadow: none; }
+.st-side.crate-tabs .crate-tab { padding-left: var(--sienna-space-3); padding-right: var(--sienna-space-3); }
+.st-side.crate-tabs .crate-tab:not(:disabled):hover { color: var(--sienna-terracotta); }
+.st-side.crate-tabs .crate-tab[aria-current="page"],
+.st-side.crate-tabs .crate-tab[aria-current="page"]:hover { color: var(--sienna-indigo); }
 .st-scroll { flex: 1; min-width: 0; overflow-y: auto; padding: 0 var(--sienna-space-3) var(--sienna-space-5) 0; }
 .st-page { display: none; }
 .st-page.on { display: block; }
@@ -57,15 +55,8 @@ const CSS = `
 .st-label { font-family: var(--sienna-serif); font-size: 17px; font-weight: 600; line-height: 1.35; color: var(--sienna-ink); }
 .st-opts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sienna-space-2) var(--sienna-space-4); max-width: 100%; }
 .st-opts:empty { display: none; }
-/* a setting's buttons are little cards you can press */
-.st-opts > .ui-ink, .st-alt > .ui-ink { margin-bottom: 3px; padding: 5px var(--sienna-space-4) 6px; border-radius: 7px;
-  font-size: var(--sienna-text-md); background: var(--sienna-paper) var(--sienna-grain);
-  box-shadow: 0 0 0 1px rgba(120, 90, 58, 0.34), 0 3px 0 var(--sienna-edge); }
-.st-opts > .ui-ink .ui-ink-line, .st-alt > .ui-ink .ui-ink-line { display: none; }
-.st-opts > .ui-ink:not(:disabled):hover, .st-alt > .ui-ink:not(:disabled):hover { transform: translateY(-1px); }
-.st-opts > .ui-ink:not(:disabled):active, .st-alt > .ui-ink:not(:disabled):active { transform: translateY(2px);
-  box-shadow: 0 0 0 1px rgba(120, 90, 58, 0.34), 0 1px 0 var(--sienna-edge); }
-.st-opts > .ui-ink:focus-visible, .st-alt > .ui-ink:focus-visible { border-radius: 7px; box-shadow: var(--sienna-focus-ring); }
+/* a setting's buttons are paper keys (ui/key.js), a size smaller than out in the shop */
+.st-opts > .ui-ink, .st-alt > .ui-ink { font-size: var(--sienna-text-md); padding: 5px var(--sienna-space-4) 6px; border-radius: 7px; }
 .st-row > .st-hint, .st-row > .st-small, .st-row > .st-confirm { flex-basis: 100%; }
 .st-hint:empty { display: none; }
 .st-small, .st-handle, .st-kname { font-family: var(--sienna-serif); font-size: var(--sienna-text-xs); line-height: 1.45; color: var(--sienna-ink-3); }
@@ -85,18 +76,16 @@ const CSS = `
 .st-kpair { display: flex; align-items: center; justify-content: space-between; gap: var(--sienna-space-4);
   padding: var(--sienna-space-3) 0; border-bottom: 1px solid var(--sienna-hairline); }
 .st-kname { font-size: var(--sienna-text-sm); color: var(--sienna-ink); }
-.st-kpair .ui-ink { margin-bottom: 3px; padding: 5px var(--sienna-space-3) 6px; border-radius: 7px;
-  font-family: var(--sienna-serif); font-size: var(--sienna-text-sm); font-weight: 600; color: var(--sienna-ink);
-  background: var(--sienna-paper) var(--sienna-grain); box-shadow: 0 0 0 1px rgba(120, 90, 58, 0.32), 0 3px 0 var(--sienna-edge); }
-.st-kpair .ui-ink .ui-ink-line { display: none; }
-.st-kpair .ui-ink.is-on { color: var(--sienna-paper); background: var(--sienna-terracotta); box-shadow: 0 0 0 1px var(--sienna-terracotta), 0 1px 0 var(--sienna-danger); transform: translateY(2px); }
-.st-kpair .ui-ink:focus-visible { box-shadow: var(--sienna-focus-ring); }
+/* a keycap: the keys in the serif; terracotta and held down while it listens for the new ones */
+.st-kpair .ui-ink { padding: 5px var(--sienna-space-3) 6px; border-radius: 7px; --key-ink: var(--sienna-ink);
+  font-family: var(--sienna-serif); font-size: var(--sienna-text-sm); font-weight: 600; letter-spacing: 0; }
+.st-kpair .ui-ink.is-on, .st-kpair .ui-ink.is-on:not(:disabled):hover { --key-face: var(--sienna-terracotta); --key-edge: #6c2819; }
 .st-keys .st-opts > .ui-ink { align-self: flex-start; margin-top: var(--sienna-space-3); }
 .st-settings .ui-scroll-cue { display: none; }
 @media (max-width: 720px) { .st-side.crate-tabs { overflow-x: auto; } }
 `;
 
-const action = (text, seed, onClick, danger = false) => inkButton(text, { seed, onClick, danger });
+const action = (text, onClick, danger = false) => inkButton(text, { onClick, danger });
 
 export function createSettingsPanel({ music = null, onTour = null, onRestock = null, onClose = null } = {}) {
   injectTokens();
@@ -104,7 +93,7 @@ export function createSettingsPanel({ music = null, onTour = null, onRestock = n
   style.textContent = CSS;
   document.head.appendChild(style);
 
-  // Top-right painted words: Restock, Settings — angled & reactive like the side menus
+  // Top-right keys: Restock, Settings — angled & reactive like the side menus
   const btnWrap = document.createElement('div');
   btnWrap.className = 'st-btn';
   const btnStack = document.createElement('div');
@@ -149,11 +138,11 @@ export function createSettingsPanel({ music = null, onTour = null, onRestock = n
   }
 
   if (onRestock) {
-    restockBtn = brushButton('Restock', { icon: 'restock', size: 'sm', flipX: true, seed: 13, onClick: () => runRestock() });
+    restockBtn = keyButton('Restock', { icon: 'restock', size: 'sm', tone: 'paper', onClick: () => runRestock() });
     restockBtn.setAttribute('aria-description', 'Refresh shelves from YouTube Music');
     btnStack.appendChild(restockBtn);
   }
-  const btn = brushButton('Settings', { icon: 'settings', size: 'sm', flipX: true, seed: 17, onClick: () => toggle() });
+  const btn = keyButton('Settings', { icon: 'settings', size: 'sm', tone: 'paper', onClick: () => toggle() });
   btnStack.appendChild(btn);
   btnStack.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -208,8 +197,9 @@ export function createSettingsPanel({ music = null, onTour = null, onRestock = n
     };
     page.append(el('h3', 'st-page-title', label), el('p', 'st-page-desc', descriptions[id]));
     scroller.appendChild(page);
-    const w = action(label, 141 + PAGES.length * 11, () => show(id));
-    w.classList.add('crate-tab');
+    const w = el('button', 'crate-tab', label);
+    w.type = 'button';
+    w.addEventListener('click', () => show(id));
     w.dataset.page = id;
     side.appendChild(w);
     railWords[id] = w;
@@ -222,7 +212,7 @@ export function createSettingsPanel({ music = null, onTour = null, onRestock = n
     current = p.id;
     for (const x of PAGES) {
       x.page.classList.toggle('on', x === p);
-      railWords[x.id].setSelected(x === p);
+      railWords[x.id].classList.toggle('is-on', x === p);
       if (x === p) railWords[x.id].setAttribute('aria-current', 'page');
       else railWords[x.id].removeAttribute('aria-current');
     }
@@ -266,22 +256,22 @@ export function createSettingsPanel({ music = null, onTour = null, onRestock = n
     const small = el('div', 'st-small', 'Sienna keeps no passwords and stores nothing about you. Sign-in happens on Google’s page, and the session stays inside Sienna’s own player on this computer.');
     page.append(who, switchRow.row, addRow.row, outRow.row, inRow.row, small);
 
-    const add = action('Use another account', 211, () => music.addAccount());
+    const add = action('Use another account', () => music.addAccount());
     addRow.box.appendChild(add);
-    const out = action('Sign out', 223, () => { confirm.classList.add('on'); out.style.display = 'none'; refreshLayout(); }, true);
+    const out = action('Sign out', () => { confirm.classList.add('on'); out.style.display = 'none'; refreshLayout(); }, true);
     outRow.box.appendChild(out);
-    const yes = action('Yes, sign out', 227, async () => {
+    const yes = action('Yes, sign out', async () => {
       busy('Signing out…');
       await music.signOut().catch(() => {});
       resetConfirm();
       // the player reloads as a guest; onAccount brings the page up to date (and once more here, in case)
       setTimeout(() => refreshAccount(), 2500);
     }, true);
-    const no = action('Keep me in', 229, () => resetConfirm());
+    const no = action('Keep me in', () => resetConfirm());
     confirmBox.append(yes, no);
-    const signIn = action('Sign in', 233, () => music.signIn());
+    const signIn = action('Sign in', () => music.signIn());
     inRow.box.appendChild(signIn);
-    const retry = action('Try again', 239, () => refreshAccount());
+    const retry = action('Try again', () => refreshAccount());
     optWords.push(add, out, yes, no, signIn, retry);
     function resetConfirm() { confirm.classList.remove('on'); out.style.display = ''; }
 
@@ -333,7 +323,7 @@ export function createSettingsPanel({ music = null, onTour = null, onRestock = n
         list.forEach((a, i) => {
           if (a.selected) return;
           const alt = el('div', 'st-alt');
-          const w = action(a.name, 251 + i * 7, async () => {
+          const w = action(a.name, async () => {
             busy(`Switching to ${a.name}…`);
             if (!(await music.switchAccount(i).catch(() => false))) refreshAccount();
             else setTimeout(() => { if (who.textContent.startsWith('Switching')) refreshAccount(); }, 8000);
@@ -352,13 +342,13 @@ export function createSettingsPanel({ music = null, onTour = null, onRestock = n
     music.onAccount?.(() => { if (current === 'account') refreshAccount(); else who.replaceChildren(); });
   }
 
-  // ---- the plain settings: a row of words each ----
-  function settingRows(page, rows, seed0) {
-    rows.forEach((row, r) => {
+  // ---- the plain settings: a row each, with its switch ----
+  function settingRows(page, rows) {
+    rows.forEach((row) => {
       const { row: rowEl, box } = makeRow(row.label, row.hint);
       page.appendChild(rowEl);
       const chips = segmented(row.opts.map(([label, value, font]) => ({ label, value, font: font?.family })), {
-        role: 'radio', label: row.label, value: settings.get(row.key), seed: seed0 + r * 13,
+        role: 'radio', label: row.label, value: settings.get(row.key),
         onChange: value => settings.set(row.key, value),
       });
       box.appendChild(chips.el);
@@ -369,7 +359,7 @@ export function createSettingsPanel({ music = null, onTour = null, onRestock = n
     { key: 'covers', label: 'Cover art', hint: 'How strongly album covers are painted over.', opts: ['Off', 'Light', 'Medium', 'Heavy'].map((l, i) => [l, i]) },
     { key: 'font', label: 'Lettering', hint: 'The handwriting on tags, signs and buttons. It changes straight away.', opts: Object.entries(FONTS).map(([k, f]) => [f.label, k, f]) },
     { key: 'coverCarousel', label: 'Cover carousel', hint: 'Spin through Up next, Listen again and the top five search results by their covers, or keep to lists.', opts: [['Carousel', true], ['List', false]] },
-  ], 23);
+  ]);
   const isMac = /Mac/.test(navigator.platform);
   const playbackPage = addPage('playback', 'Playback');
   settingRows(playbackPage, [
@@ -377,7 +367,7 @@ export function createSettingsPanel({ music = null, onTour = null, onRestock = n
     ...(isMac ? [{ key: 'volumeMode', label: 'Volume control', hint: 'Control your Mac’s system volume, or keep Sienna’s volume separate from other apps.', opts: [['Mac system volume', 'system'], ['Sienna only', 'app']] }] : []),
     { key: 'miniAutoClose', label: 'Mini player', hint: 'Shut the mini player when the cursor leaves it. It waits until the cursor has been over it first.', opts: [['Close on leave', true], ['Stay open', false]] },
     { key: 'discordRpc', label: 'Discord Rich Presence', hint: 'Opt-in: show your current track in a local Discord desktop app. Never contacts remote servers.', opts: [['Off', false], ['On', true]] },
-  ], 61);
+  ]);
   if (music?.volumeMode && isMac) {
     music.volumeMode(settings.get('volumeMode'));
     settings.on('volumeMode', (v) => music.volumeMode(v));
@@ -406,7 +396,7 @@ export function createSettingsPanel({ music = null, onTour = null, onRestock = n
     { key: 'sharp', label: 'Sharpness', hint: 'How many pixels the shop is drawn with. Lighter runs cooler; the paint hides most of the difference.', opts: [['Full', 'full'], ['Balanced', 'balanced'], ['Light', 'light']] },
     { key: 'autoCool', label: 'Auto cool-down', hint: 'Draw lighter while the Mac is warm or frames are slow, then go back.', opts: [['On', true], ['Off', false]] },
     { key: 'fps', label: 'Frame rate', hint: 'Show frames per second in the corner.', opts: [['Off', false], ['On', true]] },
-  ], 79);
+  ]);
 
   // ---- Shortcuts: click one, then press the new keys (Esc cancels). The global ones are let go meanwhile
   // (shortcuts.pause), so pressing the current combination reaches this page instead of firing.
@@ -422,12 +412,12 @@ export function createSettingsPanel({ music = null, onTour = null, onRestock = n
     const pair = el('span', 'st-kpair');
     keysBox.appendChild(pair);
     pair.appendChild(el('span', 'st-kname', label));
-    const w = action('', 91 + i * 7, () => (recording === name ? stopRecording() : startRecording(name)));
+    const w = action('', () => (recording === name ? stopRecording() : startRecording(name)));
     pair.appendChild(w);
     keyWords[name] = w;
     optWords.push(w);
   });
-  const resetWord = action('Reset', 117, () => { stopRecording(); shortcuts.reset().then(() => { msg.textContent = ''; }); });
+  const resetWord = action('Reset', () => { stopRecording(); shortcuts.reset().then(() => { msg.textContent = ''; }); });
   keysBox.appendChild(resetWord);
   optWords.push(resetWord);
   function showKeys() {
@@ -479,7 +469,7 @@ export function createSettingsPanel({ music = null, onTour = null, onRestock = n
   if (onTour) {
     const { row, box } = makeRow('Tour', 'The welcome notes from the first time, with the choices and shortcuts.');
     addPage('tour', 'Tour').appendChild(row);
-    const again = action('Show it again', 131, () => { close(); onTour(); });
+    const again = action('Show it again', () => { close(); onTour(); });
     box.appendChild(again);
     optWords.push(again);
   }
@@ -492,9 +482,9 @@ export function createSettingsPanel({ music = null, onTour = null, onRestock = n
   const updMsg = el('div', 'st-hint');
   updRow.appendChild(updMsg);
   let releaseUrl = null;
-  const openRelBtn = action('Open release page', 293, () => { if (releaseUrl) music?.app?.openRelease?.(releaseUrl); });
+  const openRelBtn = action('Open release page', () => { if (releaseUrl) music?.app?.openRelease?.(releaseUrl); });
   openRelBtn.style.display = 'none';
-  const checkBtn = action('Check for updates', 283, async () => {
+  const checkBtn = action('Check for updates', async () => {
     updMsg.textContent = 'Checking GitHub Releases…';
     openRelBtn.style.display = 'none';
     const res = await music?.app?.checkUpdates?.().catch(() => ({ ok: false, error: 'Could not check for updates.' }));
@@ -515,7 +505,7 @@ export function createSettingsPanel({ music = null, onTour = null, onRestock = n
   const { row: diagRow, box: diagBox } = makeRow('Diagnostics', 'Copy a sanitized summary (version, OS, GPU, player status — never cookies, account info, or listening history) for bug reports.');
   const diagMsg = el('div', 'st-hint');
   diagRow.appendChild(diagMsg);
-  const copyDiagBtn = action('Copy debug info', 307, async () => {
+  const copyDiagBtn = action('Copy debug info', async () => {
     try {
       const base = (await music?.app?.diagnostics?.()) ?? {};
       let webgl = null;

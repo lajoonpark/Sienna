@@ -1,9 +1,10 @@
-// Section buttons: the shelf titles ("Quick picks", "Listen again"...) as paper words left inside
-// indigo brush strokes, exactly like the player buttons in controls.js. Up to four stand on the left
-// edge of the screen and up to four on the right, vertically centred, each stack turned in toward the
-// middle and tilting after the cursor. The section you are in is painted terracotta, like a hover.
-// A HOME word sits top-left whenever you are not home.
-import { brushButton } from './ui/brush.js';
+// Section buttons: the shelf titles ("Quick picks", "Listen again"...) as keys (ui/key.js). Up to five
+// stand on the left edge of the screen and up to five on the right, vertically centred, each stack
+// turned in toward the middle and tilting after the cursor. The section you are in is held down,
+// terracotta. A HOME key sits top-left whenever you are not home.
+// With BUTTON_LOOK 'tabs' they are a record crate's divider tabs instead, standing in from the window's
+// edges: the one you are at is the card's own stock and stands further in.
+import { keyButton, BUTTON_LOOK } from './ui/key.js';
 import { SPACE, TYPE, injectTokens } from './ui/tokens.js';
 import { FONT, onLettering } from './style.js';
 
@@ -15,20 +16,41 @@ const CSS = `
 .mn.l { left: 1.8vw; perspective-origin: 20% 50%; }
 .mn.r { right: 1.8vw; perspective-origin: 80% 50%; }
 .mn.h { left: 2.6vw; top: 3.4vh; perspective-origin: 20% 50%; transition: opacity var(--sienna-dur-mid) ease; }
-.mn .stack { transform-style: preserve-3d; will-change: transform; display: flex; flex-direction: column; gap: 2px; }
+.mn .stack { transform-style: preserve-3d; will-change: transform; display: flex; flex-direction: column; gap: 5px; }
 .mn.l .stack, .mn.h .stack { align-items: flex-start; transform-origin: 0% 50%; }
 .mn.r .stack { align-items: flex-end; transform-origin: 100% 50%; }
-.mn .ui-brush { pointer-events: auto; }
+.mn .ui-key { pointer-events: auto; padding-left: .62em; padding-right: .62em; }
 .mn.h:not(.show) button { pointer-events: none; }
-.mn.r .ui-brush-label { text-align: right; }
+.mn.l .ui-key-label { text-align: left; }
+.mn.r .ui-key-label { text-align: right; }
 /* at a station the columns step back (smaller, nearer the edge, half faded) and let the cursor reach the racks */
 .mn.l button, .mn.r button { opacity: var(--rec, 1); }
 .mn.faded button { pointer-events: none; }
+/* BUTTON_LOOK 'tabs': divider tabs standing in from the window's edges */
+[data-buttons="tabs"] .mn.l, [data-buttons="tabs"] .mn.h { left: 0; }
+[data-buttons="tabs"] .mn.r { right: 0; }
+[data-buttons="tabs"] .mn .stack { gap: 7px; }
+[data-buttons="tabs"] .mn .ui-key { --tab-out: 0px; margin: 0; padding: .2em .8em .24em; border-radius: 0 .34em .34em 0;
+  background: var(--sienna-grain, none), var(--sienna-kraft); background-blend-mode: normal; color: var(--sienna-ink);
+  box-shadow: inset 9px 0 9px -8px rgba(62, 36, 16, 0.55), 0 2px 0 var(--sienna-edge), 0 5px 9px rgba(24, 18, 36, 0.3);
+  transform: translateX(var(--tab-out));
+  transition: transform var(--sienna-dur-mid) var(--sienna-ease-pop), background-color var(--sienna-dur-fast), color var(--sienna-dur-fast); }
+[data-buttons="tabs"] .mn.l .ui-key, [data-buttons="tabs"] .mn.h .ui-key { padding-left: 1.05em; margin-left: -.5em !important; }
+[data-buttons="tabs"] .mn.r .ui-key { border-radius: .34em 0 0 .34em; padding-right: 1.05em; margin-right: -.5em !important;
+  box-shadow: inset -9px 0 9px -8px rgba(62, 36, 16, 0.55), 0 2px 0 var(--sienna-edge), 0 5px 9px rgba(24, 18, 36, 0.3); }
+[data-buttons="tabs"] .mn .ui-key::before { display: none; }
+[data-buttons="tabs"] .mn .ui-key:not(:disabled):hover { --tab-out: .34em; background-color: #d2ae80; color: var(--sienna-terracotta); }
+[data-buttons="tabs"] .mn.r .ui-key:not(:disabled):hover { --tab-out: -.34em; }
+[data-buttons="tabs"] .mn .ui-key.is-on { --tab-out: .5em; background-color: var(--sienna-paper); color: var(--sienna-indigo); }
+[data-buttons="tabs"] .mn.r .ui-key.is-on { --tab-out: -.5em; }
+[data-buttons="tabs"] .mn .ui-key:not(:disabled):active { --tab-out: .16em; }
+[data-buttons="tabs"] .mn.r .ui-key:not(:disabled):active { --tab-out: -.16em; }
 `;
+const TABS = BUTTON_LOOK === 'tabs';
 
 // How the words of one title fit: one line if it fits (shrinking a little), else two balanced lines,
 // else smaller type on up to three; the last resort cuts the end with an ellipsis. Measured with the
-// real brush font so nothing ever overflows its brush stroke.
+// real lettering font so nothing ever overflows its key.
 function makeFitter() {
   const g = document.createElement('canvas').getContext('2d');
   const width = (s, size) => { g.font = `${size}px ${FONT}`; return g.measureText(s).width; };
@@ -106,23 +128,23 @@ export function createMenu({ onGo, onHome, getAvoid = () => null } = {}) {
   let tiltX = 0, tiltY = 0;
   let over = 0;
   let receded = false;
-  const buttons = [];      // { el, side, seed, key }
+  const buttons = [];      // { el, side, label, index, ... }
   // (also when a word stops taking the pointer under a still cursor: no pointerleave comes then)
   const leave = (b) => { if (b.in) { b.in = false; over = Math.max(0, over - 1); } };
 
-  function makeButton(parent, label, seed, onClick) {
-    const el = brushButton(label, { size: 'lg', seed, flipX: parent === R, onClick: (e) => {
+  function makeButton(parent, label, onClick) {
+    const el = keyButton(label, { size: 'lg', onClick: (e) => {
       e.stopPropagation();
       if (e.detail) el.blur();
       onClick();
     } });
-    const b = { el, side: parent, seed, label, fontPx: 0, lines: [], away: 0, out: false, inert: false, in: false, home: null };
+    const b = { el, side: parent, label, fontPx: 0, lines: [], away: 0, out: false, inert: false, in: false, home: null };
     el.addEventListener('pointerenter', () => { if (!b.in) { b.in = true; over++; } });
     el.addEventListener('pointerleave', () => leave(b));
     parent.stack.appendChild(el);
     return b;
   }
-  const home = makeButton(H, 'Home', 3, () => onHome?.());
+  const home = makeButton(H, 'Home', () => onHome?.());
   home.el.setAttribute('aria-label', 'Back to the entrance');
   home.indent = 0;
 
@@ -145,8 +167,8 @@ export function createMenu({ onGo, onHome, getAvoid = () => null } = {}) {
     const maxW = Math.min(250, Math.max(140, vw * 0.17));
     for (const b of buttons) setLabel(b, b.label, base, maxW);
     setLabel(home, 'Home', base, maxW);
-    // stagger like the player's words: a hand-set look, not a column
-    const nudge = [0, 0.3, 0.1, 0.4];
+    // staggered: a hand-set look, not a column (divider tabs all start at the window's edge)
+    const nudge = TABS ? [0] : [0, 0.3, 0.1, 0.4];
     for (const side of [L, R]) {
       side.stack.querySelectorAll('button').forEach((el, i) => {
         const px = Math.round(nudge[i % nudge.length] * base * 0.8);
@@ -165,7 +187,8 @@ export function createMenu({ onGo, onHome, getAvoid = () => null } = {}) {
       if (!H0) { side.scale = 1; return { H0: 0, c: vh / 2 }; }
       const w0 = side.stack.offsetWidth;
       side.w = w0;
-      const left = side === L ? vw * 0.018 : vw - vw * 0.018 - w0;
+      const inset = TABS ? 0 : vw * 0.018;
+      const left = side === L ? inset : vw - inset - w0;
       let lo = side === L ? homeBottom : 12, hi = vh - 12;
       if (avoidRect && avoidRect.width && left < avoidRect.right + 8 && left + w0 > avoidRect.left - 8) hi = Math.min(hi, avoidRect.top - 14);
       const s = Math.min(1, Math.max(0.5, (hi - lo) / H0));
@@ -190,7 +213,7 @@ export function createMenu({ onGo, onHome, getAvoid = () => null } = {}) {
     const nL = Math.min(PER_SIDE, Math.ceil(list.length / 2));
     list.forEach((sec, i) => {
       const side = i < nL ? L : R;
-      const b = makeButton(side, sec.title, (side === L ? 31 : 77) + i * 7, () => onGo?.(sec.index));
+      const b = makeButton(side, sec.title, () => onGo?.(sec.index));
       b.index = sec.index;
       buttons.push(b);
     });
@@ -209,6 +232,13 @@ export function createMenu({ onGo, onHome, getAvoid = () => null } = {}) {
     // stepped back: 0.7 size, slid a little toward the screen edge (the scale origin is already the edge)
     const back = (side) => ({ sc: side.scale * (0.7 + 0.3 * side.k), slide: (1 - side.k) * side.w * 0.07 });
     const bl = back(L), br = back(R);
+    if (TABS) {
+      // divider tabs stand flat against the window's edge: they only get smaller, they do not lean or slide off it
+      L.stack.style.transform = `scale(${bl.sc})`;
+      R.stack.style.transform = `scale(${br.sc})`;
+      H.stack.style.transform = '';
+      return;
+    }
     L.stack.style.transform = `translateX(${-bl.slide}px) scale(${bl.sc}) rotateY(${30 + tx * 10}deg) rotateX(${-ty * 8}deg) rotateZ(${-2 - tx * 1.5}deg)`;
     R.stack.style.transform = `translateX(${br.slide}px) scale(${br.sc}) rotateY(${-30 + tx * 10}deg) rotateX(${-ty * 8}deg) rotateZ(${2 - tx * 1.5}deg)`;
     H.stack.style.transform = `rotateY(${30 + tx * 10}deg) rotateX(${-ty * 8}deg) rotateZ(${-2 - tx * 1.5}deg)`;

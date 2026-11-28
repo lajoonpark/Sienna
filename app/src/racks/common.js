@@ -31,8 +31,8 @@
 //   createPicker() -> { clear(), add(i, restMatrix, halfSize, pad), pick(pointer, camera, root) }
 //        generic hit test on REST-pose boxes in the rack root's local space (no scale in matrix),
 //        so a sleeve lifting out never changes what is under the cursor. Nearest box wins.
-//   createSign({ w, h, color, res }) -> { mesh, setTitle(t), ready }   shelf title as paper letters in an
-//        indigo brush stroke. `ready` resolves when the current title is painted.
+//   createSign({ w, h, color, res }) -> { mesh, setTitle(t), ready }   shelf title as paper letters on an
+//        indigo board. `ready` resolves when the current title is lettered.
 //   createTag({ w, h }) -> { mesh, show(item), hide(), ready }   paper name tag (crisp).
 //   addBox(parent, [w,h,d], mat, [x,y,z], [rx,ry,rz]) -> Mesh     painted block, casts/receives.
 //   instancedBoxes([{p,s,r,c}]) -> InstancedMesh  many filler blocks in one draw call.
@@ -52,7 +52,6 @@ import { paintOffThread } from '../coverworker.js';
 import { safeArtUrl, artSizeOk, isMissingFrame } from '../arturl.js';
 import { toon, crisp, crispText, unpinned } from '../materials.js';
 import { rng } from '../rand.js';
-import { brushStroke } from '../ui/brush.js';
 import { COLORS } from '../ui/tokens.js';
 import { FONT, fontReady, onLettering } from '../style.js';
 import { createPlayTracker } from './play.js';
@@ -573,7 +572,7 @@ export function addBox(parent, [w, h, d], mat, [x, y, z] = [0, 0, 0], [rx, ry, r
 
 // ---- sign and tag -----------------------------------------------------------------------------
 
-// The shelf title, painted like the buttons: paper letters left in an indigo brush stroke.
+// The shelf title: paper letters on an indigo board standing on its cut edge, like the keys (ui/key.js).
 export function createSign({ w = 1.2, h = 0.15, color = COLORS.indigo, res = 1024, multiline = false } = {}) {
   const CW = res, CH = Math.round(res * h / w);
   const [c, g] = canvas(CW, CH);
@@ -582,12 +581,13 @@ export function createSign({ w = 1.2, h = 0.15, color = COLORS.indigo, res = 102
   tex.anisotropy = 8;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), crisp({ map: tex, alphaTest: 0.4 }));
   const sign = { mesh, ready: Promise.resolve(), title: '' };
+  const edge = `#${new THREE.Color(color).multiplyScalar(0.5).getHexString()}`;
   let seq = 0;
   sign.setTitle = (title) => {
     sign.title = title;
     const my = ++seq;
-    sign.ready = fontReady.then(() => new Promise((res) => {
-      if (my !== seq) return res();
+    sign.ready = fontReady.then(() => {
+      if (my !== seq) return;
       const wrap = multiline || h / w > 0.25;
       let lines = [title];
       let fs = CH * 0.62;
@@ -634,32 +634,31 @@ export function createSign({ w = 1.2, h = 0.15, color = COLORS.indigo, res = 102
         ph = CH * 0.94;
         padX = CH * 0.55;
       }
-      const plate = new Image();
-      plate.onload = () => {
-        if (my === seq) {
-          g.clearRect(0, 0, CW, CH);
-          g.drawImage(plate, CW / 2 - pw / 2, (CH - ph) / 2, pw, ph);
-          g.textAlign = 'center';
-          g.textBaseline = 'middle';
-          g.fillStyle = COLORS.paper;
-          g.font = `${fs}px ${FONT}`;
-          const maxLineDrawW = Math.max(40, pw - padX * 2);
-          if (lines.length === 1) {
-            g.fillText(lines[0], CW / 2, CH * 0.52, maxLineDrawW);
-          } else {
-            const lh = fs * 1.02;
-            const y0 = CH * 0.51 - ((lines.length - 1) * lh) / 2;
-            lines.forEach((l, idx) => g.fillText(l, CW / 2, y0 + idx * lh, maxLineDrawW));
-          }
-          tex.needsUpdate = true;
-        }
-        res();
-      };
-      plate.onerror = res;
-      plate.src = brushStroke(Math.round(pw / 2), Math.round(ph / 2), color, 5 + title.length);
-    }));
+      // the board: its cut edge showing under the face
+      const x = CW / 2 - pw / 2, y = (CH - ph) / 2;
+      const drop = Math.max(3, Math.round(Math.min(CH, 220) * 0.075)), faceH = ph - drop, rad = Math.min(faceH * 0.2, CH * 0.16);
+      g.clearRect(0, 0, CW, CH);
+      g.fillStyle = edge;
+      g.beginPath(); g.roundRect(x, y + drop, pw, faceH, rad); g.fill();
+      g.fillStyle = color;
+      g.beginPath(); g.roundRect(x, y, pw, faceH, rad); g.fill();
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = COLORS.paper;
+      g.font = `${fs}px ${FONT}`;
+      const maxLineDrawW = Math.max(40, pw - padX * 2);
+      const mid = y + faceH / 2 + fs * 0.03;   // the lettering sits a hair low in its line box
+      if (lines.length === 1) {
+        g.fillText(lines[0], CW / 2, mid, maxLineDrawW);
+      } else {
+        const lh = fs * 1.02;
+        const y0 = mid - ((lines.length - 1) * lh) / 2;
+        lines.forEach((l, idx) => g.fillText(l, CW / 2, y0 + idx * lh, maxLineDrawW));
+      }
+      tex.needsUpdate = true;
+    });
   };
-  onLettering(sign, () => { if (sign.title) sign.setTitle(sign.title); }); // Settings > Lettering: paint it again
+  onLettering(sign, () => { if (sign.title) sign.setTitle(sign.title); }); // Settings > Lettering: letter it again
   return sign;
 }
 

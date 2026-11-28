@@ -2,12 +2,10 @@
 //   - divider tabs: die-cut tabs standing up from a card's top edge, like the dividers in a record
 //     crate. The open one is the card's own stock and runs into it (search filters, Settings pages).
 //   - renderHints(): the one line of keys under a menu, each key drawn as a little card keycap.
-//   - signboard(): a heading on a painted indigo plate, like the shelf signs round the shop.
+//   - signboard(): a heading on an indigo board with a cut edge, like the shelf signs round the shop.
 //   - cardMotion(): a card tips up like a record flipped forward in a crate, tips back to leave, and
 //     grows or shrinks smoothly when what is on it changes. Rigid card, so nothing bends or rolls.
-import { onLettering, fontReady } from '../style.js';
-import { cachedBrushPlate } from './brush.js';
-import { COLORS, MOTION, injectTokens, prefersReducedMotion } from './tokens.js';
+import { MOTION, injectTokens, prefersReducedMotion } from './tokens.js';
 
 export const CARD_IN_MS = 440, CARD_OUT_MS = 200, CARD_RESIZE_MS = 240;
 
@@ -44,10 +42,11 @@ const CSS = `
   border-radius: 4px; text-align: center; background: var(--sienna-paper); box-shadow: 0 2px 0 var(--sienna-edge);
   color: var(--sienna-ink); font: 600 12px/1.45 var(--sienna-serif); }
 
-/* a heading painted on a plate, like the shop's shelf signs */
-.crate-sign { display: inline-block; padding: 3px 36px 8px 26px; background-size: 100% 100%; background-repeat: no-repeat;
-  color: var(--sienna-paper); font-family: var(--sienna-font); line-height: 1.1; letter-spacing: .02em;
-  filter: drop-shadow(0 4px 7px rgba(18, 8, 6, 0.48)); }
+/* a heading lettered on a board, like the shop's shelf signs */
+.crate-sign { display: inline-block; padding: .1em .72em .16em; border-radius: .26em;
+  background: var(--sienna-grain, none), var(--sienna-indigo); background-blend-mode: soft-light;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 3px 0 #171a35, 0 8px 14px rgba(18, 8, 6, 0.42);
+  color: var(--sienna-paper); font-family: var(--sienna-font); line-height: 1.1; letter-spacing: .03em; }
 `;
 
 export function injectCrateCss() {
@@ -75,17 +74,10 @@ export function renderHints(el, hints = []) {
   }));
 }
 
-export function signboard(el, { seed = 61, color = COLORS.indigo } = {}) {
+export function signboard(el) {
   injectCrateCss();
   el.classList.add('crate-sign');
-  const paint = () => {
-    const w = Math.ceil(el.offsetWidth), h = Math.ceil(el.offsetHeight);
-    if (w && h) el.style.backgroundImage = `url(${cachedBrushPlate(w, h, color, seed)})`;
-  };
-  fontReady.then(paint);
-  new ResizeObserver(() => fontReady.then(paint)).observe(el);
-  onLettering(el, paint);
-  return { repaint: paint };
+  return el;
 }
 
 // Hinged along its bottom edge, tipped back like a sleeve leaning in a crate.

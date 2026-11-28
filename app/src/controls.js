@@ -1,9 +1,9 @@
 // The now-playing paper tag beside the suitcase. The player itself is the 3D suitcase
 // (suitcase.js); what lives here is its caption: title, artist and a progress line you can click to
-// seek, plus the Sign in word.
+// seek, plus the Sign in key.
 import { FONT, onLettering } from './style.js';
 import { TYPE, injectTokens } from './ui/tokens.js';
-import { brushButton } from './ui/brush.js';
+import { keyButton } from './ui/key.js';
 import { paperSurface } from './ui/paper.js';
 import { stamp } from './ui/inputs.js';
 import { onOverlay, overlayOpen } from './ui/sheet.js';
@@ -42,7 +42,7 @@ const TAG_CSS = `
 .cad-tag .cap .tools { display: flex; align-items: center; }
 .cad-tag .cap.empty { display: none; }
 .cad-tag .bar:focus-visible { box-shadow: var(--sienna-focus-ring); }
-.cad-tag .ui-brush { pointer-events: auto; }
+.cad-tag .ui-key { pointer-events: auto; }
 .cad-tag.tucked { visibility: hidden; }
 .cad-tag .time { min-width: 10ch; }
 `;
@@ -69,7 +69,7 @@ const fmtTime = (s) => {
   return `${m}:${sec}`;
 };
 
-// Title / artist / progress line on a torn paper tag, and the SIGN IN word when needed.
+// Title / artist / progress line on a card tag, and the Sign in key when needed.
 //   variant 'shop': fixed beside the suitcase in the bottom-left; 'mini': inside the small window's card.
 export function createCaption({ parent = document.body, variant = 'shop', onSeek, onSignIn, onCommand, onQueue, onLyrics } = {}) {
   injectTokens();
@@ -84,7 +84,7 @@ export function createCaption({ parent = document.body, variant = 'shop', onSeek
   const turn = document.createElement('div');
   turn.className = 'turn';
   root.appendChild(turn);
-  const signin = brushButton('Sign in', { size: 'lg', onClick: () => onSignIn?.() });
+  const signin = keyButton('Sign in', { size: 'lg', onClick: () => onSignIn?.() });
   signin.style.display = 'none';
   const cap = document.createElement('div');
   cap.className = 'cap empty';

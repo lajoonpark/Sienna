@@ -98,7 +98,7 @@ export function createSearch({ music, onPlay, suggest = null, coverSuggestions =
   if (carousel) {
     stage = document.createElement('div'); stage.className = 'cs-stage';
     sign = document.createElement('div'); sign.className = 'cs-sign';
-    signboard(sign, { seed: 43 });
+    signboard(sign);
     stage.append(sign, carousel.el);
     document.body.appendChild(stage);
     new ResizeObserver(() => placeStage()).observe(root);
