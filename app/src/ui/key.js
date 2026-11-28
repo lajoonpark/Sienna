@@ -93,7 +93,7 @@ export function injectKeyCss() {
 }
 
 // Returns the real focusable <button>, with { setLabel, setPressed, setCurrent, setDisabled, setSpinning,
-// destroy }. label: a string, or an array of lines.
+// destroy }. label: a string, or an array of lines. href: a key that goes somewhere is a link (<a>).
 export function keyButton(label, {
   size = 'md',
   tone = 'ink',
@@ -102,12 +102,17 @@ export function keyButton(label, {
   disabled = false,
   ariaLabel = null,
   icon: iconName = null,
+  href = null,
+  target = null,
 } = {}) {
   injectKeyCss();
   // 'cards': the main actions are cut from the same card stock as the rest
   const tones = BUTTON_LOOK === 'cards' && (tone === 'ink' || tone === 'hot') ? ['paper'] : tone.split(' ');
-  const el = document.createElement('button');
-  el.type = 'button';
+  const el = document.createElement(href ? 'a' : 'button');
+  if (href) {
+    el.href = href;
+    if (target) { el.target = target; el.rel = 'noopener'; }
+  } else el.type = 'button';
   el.className = ['ui-key', `ui-key--${size}`, ...tones.map((t) => `ui-key--${t}`)].join(' ');
   if (disabled) el.disabled = true;
 
@@ -116,7 +121,7 @@ export function keyButton(label, {
   const labelLines = (next) => (Array.isArray(next) ? next : [next]).map((line) => String(line ?? ''));
   const renderLabel = (lines) => {
     span.replaceChildren(...lines.map((textContent) => Object.assign(document.createElement('span'), { className: 'ui-key-line', textContent })));
-    el.setAttribute('aria-label', ariaLabel ?? lines.join(' '));
+    if (ariaLabel || !href) el.setAttribute('aria-label', ariaLabel ?? lines.join(' '));
   };
   let lines = labelLines(label);
   renderLabel(lines);

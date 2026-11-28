@@ -76,12 +76,16 @@ function collectionSongItems(collection, songs) {
 }
 
 // ---- fake store ------------------------------------------------------------
+// Its records are made up here, unless the page brings its own: the landing page (site/) shows the shop
+// off with records and covers made for it. window.siennaRecords = { shelves, albums, cover }, each optional:
+// shelves and albums shaped like what fakeShelves() and fakeAlbums() return, cover(seed, title) -> a data:
+// url (arturl.js lets nothing else in but Google's hosts).
 const WORDS = ['Lemon', 'Terracotta', 'Slow', 'Piazza', 'Night', 'Garden', 'Velvet', 'Paper', 'Moon', 'Harbour', 'Sunday', 'Copper', 'Linen', 'Swallow', 'Olive', 'Blue', 'Marble', 'Ember', 'Quiet', 'Fig'];
 const NOUNS = ['Hours', 'Waltz', 'Lights', 'Tapes', 'Rooms', 'Weather', 'Songs', 'Echoes', 'Letters', 'Balcony', 'Static', 'Gold', 'Bloom', 'Tide'];
 const ARTISTS = ['Mira Sol', 'The Arches', 'Lio & Bea', 'Casa Verde', 'Northbound', 'Ottavia', 'Paper Kites Club', 'Juno Hale', 'Sienna Lane', 'Old Lanterns'];
 const SHELVES = ['Listen again', 'Quick picks', 'Forgotten favourites', 'Mixed for you', 'Golden hour'];
 
-function fakeCover(seed, title) {
+function paintFakeCover(seed, title) {
   const r = rng(seed);
   const S = 256;
   const c = document.createElement('canvas');
@@ -118,7 +122,7 @@ function fakeShelves() {
         kind: 'song',
         title: t,
         subtitle: ARTISTS[Math.floor(r() * ARTISTS.length)],
-        art: fakeCover(n * 13 + 1, t),
+        art: paintFakeCover(n * 13 + 1, t),
         play: { videoId: id },
         duration: 150 + Math.floor(r() * 120),
       };
@@ -155,7 +159,7 @@ function fakeAlbums() {
     items: ALBUM_SIZES.map((n, i) => {
       const title = `${WORDS[(i * 7 + 3) % WORDS.length]} ${NOUNS[(i * 5 + 1) % NOUNS.length]}`;
       const artist = ARTISTS[i % ARTISTS.length];
-      const art = fakeCover(i * 101 + 7, title);
+      const art = paintFakeCover(i * 101 + 7, title);
       const songs = Array.from({ length: n }, (_, k) => ({
         videoId: `fakealb${i}_${k}`,
         title: k === 4 ? `${WORDS[(k + i) % WORDS.length]} ${NOUNS[(k * 3 + i) % NOUNS.length]} (Live at the Harbour Room, Extended Version)` : `${WORDS[(k * 3 + i) % WORDS.length]} ${NOUNS[(k + i * 2) % NOUNS.length]}`,
@@ -202,10 +206,12 @@ function fakeLikedMusicCover() {
 }
 
 function fakeMusic() {
-  const shelves = fakeShelves();
+  const own = globalThis.siennaRecords ?? {};
+  const fakeCover = own.cover ?? paintFakeCover;
+  const shelves = own.shelves?.slice() ?? fakeShelves();
   const qs = new URLSearchParams(location.search);
-  const albumsShelf = fakeAlbums();
-  if (qs.has('albums')) shelves.unshift(albumsShelf);
+  const albumsShelf = own.albums ?? fakeAlbums();
+  if (qs.has('albums') && !shelves.includes(albumsShelf)) shelves.unshift(albumsShelf);
   const all = shelves.flatMap((s) => s.items).filter((i) => i.kind === 'song');
   const playlistsShelf = fakePlaylists(all);
   const withPlaylists = qs.has('playlists');

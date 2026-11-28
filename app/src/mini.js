@@ -484,5 +484,5 @@ const screenOf = (name, dx = 0, dz = 0) => {
   return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
 };
 if (!window.sienna || window.sienna.isDev) {
-  window.__mini = { suitcase, music, summon, dismiss, screenOf, step: stepFrame, tray, flights, liner, perf, drawerScreenPos, get phase() { return phase; }, get appear() { return appear; }, get pointerIn() { return pointerIn; } };
+  window.__mini = { suitcase, music, timeOfDay, summon, dismiss, screenOf, step: stepFrame, tray, flights, liner, perf, drawerScreenPos, get phase() { return phase; }, get appear() { return appear; }, get pointerIn() { return pointerIn; } };
 }

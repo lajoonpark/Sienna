@@ -1,8 +1,4 @@
-// Pure layout maths for the records scene (no three.js, no DOM), shared with the Node tests.
-
-// One layout per section of the page, in page order.
-export const MODES = ['float', 'alley', 'rack', 'player', 'edge', 'ring'];
-export const MODE = Object.fromEntries(MODES.map((m, i) => [m, i]));
+// Pure layout maths for the page (no three.js, no DOM), shared with the Node tests.
 
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -10,7 +6,6 @@ export const smoothstep = (a, b, x) => {
   const t = clamp((x - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
 };
-export const easeOut = (t) => 1 - (1 - clamp(t, 0, 1)) ** 3;
 
 // Deterministic 0..1 random per (record, channel), so the page is the same on every visit.
 export function rand(i, channel) {
@@ -18,36 +13,9 @@ export function rand(i, channel) {
   return x - Math.floor(x);
 }
 
-// Scroll position (0..MODES.length-1, fractional) to the two modes to blend and how far.
-export function modeBlend(s) {
-  const max = MODES.length - 1;
-  const c = clamp(s, 0, max);
-  const a = Math.min(Math.floor(c), max - 1);
-  return { a, b: a + 1, t: smoothstep(0.15, 0.85, c - a) };
-}
-
-// Where the page is (the middle of the view, in px) to a mode number, through anchors [{ y, s }]
-// sorted by y: linear between anchors, held past the ends. Two anchors with the same s hold a layout
-// over a stretch of page (the pinned shop section).
-export function scrollToMode(y, anchors) {
-  if (!anchors.length) return 0;
-  if (y <= anchors[0].y) return anchors[0].s;
-  for (let i = 0; i < anchors.length - 1; i++) {
-    const a = anchors[i], b = anchors[i + 1];
-    if (y <= b.y) return b.y > a.y ? lerp(a.s, b.s, (y - a.y) / (b.y - a.y)) : b.s;
-  }
-  return anchors[anchors.length - 1].s;
-}
-
-// Progress of record i of n through a wave that runs over a shared 0..1 progress p: each record takes
-// `share` of the whole, one after another (the slip into the sleeves, the walk out of them).
-export function wave(p, i, n, share = 0.4) {
-  const start = n > 1 ? (i / (n - 1)) * (1 - share) : 0;
-  return clamp((p - start) / share, 0, 1);
-}
-
 // Records scattered through a box with no two closer than their sizes allow (they drift a little on
 // top of this, `room` keeps space for that). box: { x0, x1, y0, y1, z0, z1 }, size(i) -> radius.
+// side(i): -1 / 1 mirrors x for that record (x0..x1 is then the distance from the middle).
 // Deterministic for a given box. Returns [{ x, y, z, r }].
 export function scatter(n, box, size, { room = 0.6, seed = 1, tries = 400, side = null } = {}) {
   const out = [];
@@ -69,7 +37,22 @@ export function scatter(n, box, size, { room = 0.6, seed = 1, tries = 400, side 
   return out;
 }
 
-export function timeLabel(seconds) {
-  const s = Math.max(0, Math.floor(seconds));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+// The shop's window fills the page under the bar at the top; for the tour it shrinks toward the right
+// to leave a column for the tour's cards. Where it ends up, for a view vw x vh:
+//   { s, x, y }: its scale (about its top right corner) and how far that corner moves, in px.
+// nav: the bar's height; copy: the cards' column (its left gap and width); bar: the window's own title bar.
+export function dockFor({ vw, vh, nav = 52, copy = 456, bar = 50, gap = 34, edge = 24 }) {
+  const w = vw, h = vh - nav;
+  const roomW = vw - copy - gap - edge, roomH = vh - nav - bar - edge * 2;
+  const s = clamp(Math.min(roomW / w, roomH / h), 0.3, 0.86);
+  return { s, x: -edge, y: bar + edge + Math.max(0, (roomH - s * h) / 2) };
+}
+
+// Which picture of the shop's opening shot stands in while the app loads: the one nearest the hour.
+export function posterFor(hour) {
+  const h = ((hour % 24) + 24) % 24;
+  if (h < 5.5 || h >= 20.5) return 'night';
+  if (h < 8) return 'dawn';
+  if (h >= 17) return 'dusk';
+  return 'day';
 }

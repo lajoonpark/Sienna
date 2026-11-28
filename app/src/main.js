@@ -605,6 +605,7 @@ if (!window.sienna || window.sienna.isDev) window.__siennaDebug = {
   get pacer() { return pacer; },
   quality,
   lightSlots,
+  timeOfDay,
   camera,
   // run n undrawn frames of dt seconds each (checks that time motion where drawing is slow: scripts/reframe-check.mjs)
   step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) frame(curT + dt, dt, false); },

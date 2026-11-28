@@ -57,7 +57,7 @@ export function sunAt(hour, date = new Date()) {
 
 export function createTimeOfDay({ scene, sun, hemi, sky }) {
   const params = new URLSearchParams(location.search);
-  const fixed = params.has('hour') ? Number(params.get('hour')) : null;
+  let fixed = params.has('hour') ? Number(params.get('hour')) : null;
   const speed = Number(params.get('speed')) || 0;
   const t0 = performance.now();
   const startHour = fixed ?? (() => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; })();
@@ -121,5 +121,14 @@ export function createTimeOfDay({ scene, sun, hemi, sky }) {
     },
     // the light was worked out again in the last update (the sun crept one step)
     get stepped() { return stepped; },
+    // Hold the clock at a local hour (0..24), or null to follow the real one again. The landing page's
+    // hour keys use it (site/src/stage.js); ?hour= is the same thing from the start.
+    setHour(hour) {
+      fixed = Number.isFinite(hour) ? ((hour % 24) + 24) % 24 : null;
+      lastHour = null;
+    },
+    get hour() { return shown.hour; },
+    // when the sun comes up and goes down today, in local hours
+    sunTimes() { const { rise, set } = sunAt(12); return { rise, set }; },
   };
 }
