@@ -82,7 +82,7 @@ try {
       f.listeners.forEach(fn => fn(f.state));
       f.caption?.setState(f.state); f.tour?.setState(f.state);
     };
-    f.caption = createCaption({ onSeek: () => {}, onCommand: () => {}, onSignIn: () => f.music.signIn(),
+    f.caption = createCaption({ onSeek: () => {}, onCommand: () => {},
       onLyrics: () => f.liner.openLyrics(f.state), onQueue: () => f.liner.openQueue(),
     });
     f.caption.setState(f.state); f.caption.show(true);

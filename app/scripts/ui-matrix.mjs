@@ -38,7 +38,6 @@ const WC_Q = process.env.SIENNA_WC === '0' ? '&wc=0' : '';
 const ALL_SURFACES = [
   // Shop home & chrome
   'home-playing',
-  'home-signin',
   'home-restock',
   // Search
   'search-empty',
@@ -244,28 +243,6 @@ async function captureHomeSurfaces(page, vw, vh, fontKey, shotDir) {
       const box = document.querySelector('[data-matrix-fps="1"]');
       if (box) { box.style.display = 'none'; delete box.dataset.matrixFps; }
     });
-  }
-
-  // 2. home-signin (guest mode with real=true so the Sign in key shows)
-  if (want.has('home-signin')) {
-    await page.evaluate(async () => {
-      const d = window.__siennaDebug;
-      d.music.real = true;
-      await d.music.signOut();
-    });
-    await page.waitForFunction(() => {
-      const btn = document.querySelector('.cad-tag > .turn > button');
-      return btn && btn.style.display !== 'none' && btn.offsetWidth > 0;
-    }, null, { timeout: 10000 });
-    await wait(250);
-    await snap('home-signin');
-    await page.evaluate(async () => {
-      const d = window.__siennaDebug;
-      await d.music.signIn();
-      d.music.real = false;
-    });
-    await wait(350);
-    await pinPlayingTrack(page);
   }
 
   // 3. home-restock (Restocking… active hot state on top-right button)

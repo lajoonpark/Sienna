@@ -175,18 +175,18 @@ const check = await page.evaluate(async () => {
   c.dock({ left: 800, bottom: 20, maxWidth: 440 });
   c.show(true);
   const state = { title: 'A record', artist: 'An artist', album: 'An album', duration: 200, position: 65, ready: true, signedIn: false };
-  c.setState(state, { real: true });
+  c.setState(state);
   await c.ready();
   await new Promise(r => setTimeout(r, 200));
   const stats = () => JSON.stringify(paperStats());
   const before = stats();
   if (window.__homePaints.lines) throw Error('the progress line is plain CSS: the tag paints no canvas');
   const box = JSON.stringify(c.el.getBoundingClientRect().toJSON());
-  for (let i = 0; i < 200; i++) c.setState({ ...state, position: 65 + i / 100 }, { real: true });
+  for (let i = 0; i < 200; i++) c.setState({ ...state, position: 65 + i / 100 });
   if (window.__homePaints.lines || before !== stats() || box !== JSON.stringify(c.el.getBoundingClientRect().toJSON())) throw Error('tick paints or moves caption');
   const stamps = c.el.querySelectorAll('.ui-stamp');
   stamps[0].click();
-  c.setState(state, { real: true });
+  c.setState(state);
   if (commands.join() !== 'mute' || stamps[0].getAttribute('aria-pressed') !== 'false') throw Error('rejected command not reset');
   c.setState({ ...state, muted: true, shuffle: true, repeat: 'ONE' });
   if (stamps[0].getAttribute('aria-label') !== 'Mute (M): on' || stamps[1].getAttribute('aria-pressed') !== 'true' || stamps[2].getAttribute('aria-label') !== 'Repeat: one') throw Error('stamp state mismatch');
@@ -277,16 +277,16 @@ console.log('PASS live overlays: Search, Settings, Queue, Lyrics, collection and
     const { createCaption } = await import('/src/controls.js');
     const c = createCaption();
     c.show(true, true);
-    c.setState({ ready: true, signedIn: false }, { real: true });
+    c.setState({ ready: true, signedIn: false });
     window.__signInFixture = c;
   });
-  assert.equal(await page.locator('.cad-tag .ui-key:visible').count(), 1);
+  // signing in lives in Settings > Account and the tour's welcome, never on the caption
+  assert.equal(await page.locator('.cad-tag button').filter({ hasText: /^Sign in$/ }).count(), 0);
   await page.evaluate(() => window.__siennaDebug.tour.restart());
-  assert.equal(await page.locator('.cad-tag .ui-key:visible').count(), 0);
   assert.equal(await page.locator('.tr-stage:not(.tr-ghost) button').filter({ hasText: /^Sign in$/ }).count(), 1);
   await page.keyboard.press('Escape');
   await page.evaluate(() => { window.__signInFixture.el.remove(); delete window.__signInFixture; });
-  console.log('PASS Sign in: guest tag visible before welcome, hidden during welcome; exactly one tour Sign in');
+  console.log('PASS Sign in: none on the guest caption; exactly one tour Sign in');
   await page.screenshot({ path: out + '/shop-tag.png' });
 
   const mini = await context.newPage();

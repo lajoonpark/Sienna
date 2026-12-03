@@ -1,9 +1,8 @@
 // The now-playing paper tag beside the suitcase. The player itself is the 3D suitcase
 // (suitcase.js); what lives here is its caption: title, artist and a progress line you can click to
-// seek, plus the Sign in key.
+// seek. (Signing in lives in Settings > Account and the tour's welcome note, not here.)
 import { FONT, onLettering } from './style.js';
 import { TYPE, injectTokens } from './ui/tokens.js';
-import { keyButton } from './ui/key.js';
 import { paperSurface } from './ui/paper.js';
 import { stamp } from './ui/inputs.js';
 import { onOverlay, overlayOpen } from './ui/sheet.js';
@@ -42,7 +41,6 @@ const TAG_CSS = `
 .cad-tag .cap .tools { display: flex; align-items: center; }
 .cad-tag .cap.empty { display: none; }
 .cad-tag .bar:focus-visible { box-shadow: var(--sienna-focus-ring); }
-.cad-tag .ui-key { pointer-events: auto; }
 .cad-tag.tucked { visibility: hidden; }
 .cad-tag .time { min-width: 10ch; }
 `;
@@ -69,9 +67,9 @@ const fmtTime = (s) => {
   return `${m}:${sec}`;
 };
 
-// Title / artist / progress line on a card tag, and the Sign in key when needed.
+// Title / artist / progress line on a card tag.
 //   variant 'shop': fixed beside the suitcase in the bottom-left; 'mini': inside the small window's card.
-export function createCaption({ parent = document.body, variant = 'shop', onSeek, onSignIn, onCommand, onQueue, onLyrics } = {}) {
+export function createCaption({ parent = document.body, variant = 'shop', onSeek, onCommand, onQueue, onLyrics } = {}) {
   injectTokens();
   if (!document.getElementById('cad-tag-css')) {
     const st = document.createElement('style');
@@ -84,12 +82,10 @@ export function createCaption({ parent = document.body, variant = 'shop', onSeek
   const turn = document.createElement('div');
   turn.className = 'turn';
   root.appendChild(turn);
-  const signin = keyButton('Sign in', { size: 'lg', onClick: () => onSignIn?.() });
-  signin.style.display = 'none';
   const cap = document.createElement('div');
   cap.className = 'cap empty';
   cap.innerHTML = '<div class="t"></div><div class="a"></div><div class="bar"><i></i></div><div class="meta"><span class="time"></span><span class="tools"></span></div>';
-  turn.append(signin, cap);
+  turn.append(cap);
   parent.appendChild(root);
   paperSurface(cap);
   let suitcaseTucked = false;
@@ -177,8 +173,7 @@ export function createCaption({ parent = document.body, variant = 'shop', onSeek
     },
     // Its box on screen while it shows something, else null.
     rect() {
-      const has = !cap.classList.contains('empty') || signin.style.display !== 'none';
-      return root.classList.contains('show') && has ? root.getBoundingClientRect() : null;
+      return root.classList.contains('show') && !cap.classList.contains('empty') ? root.getBoundingClientRect() : null;
     },
     // Turned in toward the middle of the screen like the old word stack; tilts with the cursor (tx, ty in -1..1).
     tilt(tx, ty) {
@@ -191,9 +186,7 @@ export function createCaption({ parent = document.body, variant = 'shop', onSeek
       fill.style.width = `${p == null ? lastP : p * 100}%`;
       if (duration > 0) timeEl.textContent = `${fmtTime(p == null ? (lastP / 100) * duration : p * duration)} / ${fmtTime(duration)}`;
     },
-    setState(s, { real = false } = {}) {
-      const show = real && s.ready && !s.signedIn ? '' : 'none';
-      if (signin.style.display !== show) signin.style.display = show;
+    setState(s) {
       const has = !!(s.title || s.adPlaying);
       cap.classList.toggle('empty', !has);
       const t = s.adPlaying ? 'A short ad…' : s.title ?? '';

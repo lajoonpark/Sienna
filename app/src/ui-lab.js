@@ -297,11 +297,10 @@ function buildComposedTag({ variant = 'shop' } = {}) {
     ready: true, signedIn: false, title: "Don't Leave Yet", artist: 'Eric Nam',
     album: "Don't Leave Yet", position: 56, duration: 166, shuffle: true, repeat: 'OFF',
   };
-  const update = () => caption.setState(state, { real: true });
+  const update = () => caption.setState(state);
   const caption = createCaption({
     parent: wrap, variant,
     onSeek: (position) => { state = { ...state, position }; update(); },
-    onSignIn: () => { state = { ...state, signedIn: true }; update(); },
     onCommand: (command) => {
       if (command === 'mute') state = { ...state, muted: !state.muted };
       if (command === 'shuffle') state = { ...state, shuffle: !state.shuffle };
@@ -1127,7 +1126,7 @@ async function buildFullLab(samples) {
     const { sec } = makeSection(
       'lab-tag',
       'Now-playing tag',
-      'The real shop and mini captions, with a fake song and working seek, Sign in, mute, shuffle and repeat controls.',
+      'The real shop and mini captions, with a fake song and working seek, mute, shuffle and repeat controls.',
       { seed: 97 },
     );
     const stage = el('div', 'lab-list-stage');

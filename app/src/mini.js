@@ -254,7 +254,7 @@ music.onState((s) => {
   }
   lastState = s;
   suitcase.setState(s);
-  caption.setState(s, { real: music.real });
+  caption.setState(s);
 });
 if (!music.real && !params.has('idle') && (shot || params.has('play'))) {
   music.shelves().then(({ shelves }) => music.play(shelves[0].items[Number(params.get('track')) || 2]));

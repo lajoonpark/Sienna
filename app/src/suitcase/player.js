@@ -1,8 +1,8 @@
 // The in-shop player: the suitcase drawn small in the bottom-left corner of the shop view, in an
 // overlay scene that lives in camera space and is drawn after the world with the depth cleared
 // (so it never clips into walls) but through the same watercolour pass (so it is painted like
-// the rest). Beside it, the paper caption (title, artist, a progress line to click) and, when
-// needed, the SIGN IN word. It listens to the player state, the pointer and the wheel by itself.
+// the rest). Beside it, the paper caption (title, artist, a progress line to click). It listens to
+// the player state, the pointer and the wheel by itself.
 //
 //   const player = createPlayer({ renderer, painter, music, camera })
 //   player.overlay                 { scene, camera }: pass to painter.render(scene, camera, t, player.overlay)
@@ -62,7 +62,6 @@ export function createPlayer({ renderer, painter, music, camera, onQueue = null,
   const caption = createCaption({
     variant: 'shop',
     onSeek: (s) => music.command('seek', s),
-    onSignIn: () => music.signIn(),
     onCommand: (name, arg) => music.command(name, arg),
     onQueue,
     onLyrics,
@@ -112,7 +111,7 @@ export function createPlayer({ renderer, painter, music, camera, onQueue = null,
 
   music.onState((s) => {
     suitcase.setState(s);
-    caption.setState(s, { real: music.real });
+    caption.setState(s);
   });
 
   // ---- pointer: window-level and in the capture phase, so a press on the case never reaches the racks ----

@@ -182,7 +182,7 @@ page (`electron/ytm-page.js`) and reads your home shelves from the same internal
 (`electron/ytm-parse.cjs`, unit tested against a real response in `test/fixtures/home.json`). The
 shop talks to it only through `window.sienna` (`electron/preload.cjs`).
 
-- **Sign in** once with the SIGN IN button (or from the first-run tour's welcome note, or Settings > Account) (a Google window that shares the player's cookies, kept in
+- **Sign in** once from Settings > Account (or the first-run tour's welcome note) (a Google window that shares the player's cookies, kept in
   the `persist:ytm` partition). Without signing in it works as a guest, with ads and generic shelves.
 - **Settings > Account** shows who is signed in (name, handle, avatar from YouTube Music's own
   `account/account_menu`), lists the other Google accounts in the player (`account/accounts_list`, YouTube
@@ -286,10 +286,10 @@ shop talks to it only through `window.sienna` (`electron/preload.cjs`).
   A shared card tag beside it shows the song with a seekable progress slider
   (`createCaption` in `src/controls.js`, also used in the mini window), with Mute, Shuffle, Repeat, Queue and Lyrics stamps.
   With the slider focused the arrows seek 5 s, Page Up / Down 30 s, Home and End go to the ends (and do not skip songs).
-  Its Sign in brush plate hides with the tag while search, collections, Settings, Lyrics, Queue or the tour is open,
-  so the tour welcome never duplicates Sign in. Pointer-clicked controls release keyboard focus back to the shop.
+  It has no Sign in key: signing in lives in Settings > Account and the tour's welcome note, so nothing floats
+  beside the case asking for it. Pointer-clicked controls release keyboard focus back to the shop.
   `node scripts/home-check.mjs <out_dir>` checks the shop/mini captions, stamp state and painted tooltips,
-  200 paint-free position ticks, overlay tucking/restoration, one Sign in during the tour welcome,
+  200 paint-free position ticks, overlay tucking/restoration, no Sign in on the caption and one in the tour welcome,
   shelf fitting and lettering repaints, shop keyboard ownership, one FPS paper paint during 2 s of text updates,
   and zero kit rAF/timer callbacks for 2 s with the pointer still (the shop render pacer is excluded).
   Long names never run off it: the title steps down from 26 to 20 px, then wraps onto a second line (cut with … only past that), and the
