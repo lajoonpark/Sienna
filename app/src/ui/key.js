@@ -6,22 +6,11 @@
 //   tone  'ink'    indigo, the main actions (terracotta under the cursor and while it is on)
 //         'paper'  card stock lettered in ink, the secondary ones (indigo once it is the one that is on)
 //         'hot', 'danger'
-//
-// BUTTON_LOOK: which of four looks the buttons wear (the constant below; ?buttons=cards|tabs|keys|crate tries
-// another, e.g. SIENNA_QUERY="buttons=crate" npm run dev):
-//   'keys'   as above
-//   'cards'  every key is cut from card stock; indigo only marks the one that is on
-//   'tabs'   keys, but the shelf names stand at the window's edges as a crate's divider tabs (menu.js)
-//   'crate'  no keys over the picture: the shelves are divider cards in a 3D crate beside the suitcase, and
-//            Restock and Settings tags on its front rail (suitcase/index-crate.js)
+// (The shop's own navigation is not keys: it is the crate of divider cards beside the suitcase,
+// suitcase/index-crate.js. Keys are for sheets, the tour and the lab.)
 import { injectTokens } from './tokens.js';
 import { cardGrain } from './paper.js';
 import { icon } from './icons.js';
-
-const LOOKS = ['keys', 'cards', 'tabs', 'crate'];
-const DEFAULT_LOOK = 'keys';
-const asked = new URLSearchParams(globalThis.location?.search ?? '').get('buttons');
-export const BUTTON_LOOK = LOOKS.includes(asked) ? asked : DEFAULT_LOOK;
 
 const KEY_CSS = `
 .ui-key { --key-face: var(--sienna-indigo); --key-edge: #171a35; --key-ink: var(--sienna-paper);
@@ -87,7 +76,6 @@ export function injectKeyCss() {
   injectTokens();
   if (typeof document === 'undefined' || !document.head || document.getElementById('sienna-ui-key')) return;
   cardGrain();
-  document.documentElement.dataset.buttons = BUTTON_LOOK;
   const st = document.createElement('style');
   st.id = 'sienna-ui-key';
   st.textContent = KEY_CSS;
@@ -108,8 +96,7 @@ export function keyButton(label, {
   target = null,
 } = {}) {
   injectKeyCss();
-  // 'cards': the main actions are cut from the same card stock as the rest
-  const tones = BUTTON_LOOK === 'cards' && (tone === 'ink' || tone === 'hot') ? ['paper'] : tone.split(' ');
+  const tones = tone.split(' ');
   const el = document.createElement(href ? 'a' : 'button');
   if (href) {
     el.href = href;

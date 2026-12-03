@@ -51,9 +51,9 @@ for (const at of stations) {
       const px = (a) => [(a[0] + 1) / 2 * innerWidth, (a[1] + 1) / 2 * innerWidth, (1 - a[3]) / 2 * innerHeight, (1 - a[2]) / 2 * innerHeight]; // l r t b
       const [l, rr, t, bb] = px(box.all), [cl, cr, ct, cb] = px(box.rec);
       const past = Math.max(0, -l, rr - innerWidth, -t, bb - innerHeight);
-      const els = [...document.querySelectorAll('.mn button, .st-btn-stack button')].filter((e) => getComputedStyle(e).opacity > 0.2 && e.closest('.mn.show, .st-btn.show'));
+      // how much of the record the crate covers while it stands up
       let cover = 0;
-      for (const e of els) { const q = e.getBoundingClientRect(); cover += Math.max(0, Math.min(rr, q.right) - Math.max(l, q.left)) * Math.max(0, Math.min(bb, q.bottom) - Math.max(t, q.top)); }
+      for (const q of d.menu.blockers()) cover += Math.max(0, Math.min(rr, q.r) - Math.max(l, q.l)) * Math.max(0, Math.min(bb, q.b) - Math.max(t, q.t));
       const on = cx > Math.min(cl, l) && cx < Math.max(cr, rr) && cy > Math.min(ct, t) && cy < Math.max(cb, bb); // on the cover or its tag
       return { past: Math.round(past), cover: Math.round(cover), on, cut: +d.focus.cut.toFixed(2), pan: d.focus.pan ? [d.focus.pan.x.toFixed(2), d.focus.pan.y.toFixed(2)] : null };
     }, [s.x, s.y]);

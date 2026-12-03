@@ -1,4 +1,4 @@
-// The shop's index (BUTTON_LOOK 'crate'): a small wooden record crate in the bottom-right corner, drawn in the
+// The shop's index: a small wooden record crate in the bottom-right corner, drawn in the
 // suitcase's overlay scene (camera space, depth cleared, through the same paint) so it belongs to the picture
 // the way the case does, instead of keys floating over it. In it stand die-cut divider cards, one per shelf
 // and HOME at the front. Their tabs take turns left and right and each card stands a step taller than the one
@@ -6,10 +6,12 @@
 //   under the cursor  the card rises a little and its name turns terracotta
 //   the one you are at  terracotta card, paper lettering, standing a little proud
 //   at a rack  the crate sinks until only its top tab peeks up; it comes back up under the cursor
-// Restock and Settings are paper tags nailed to the crate's front rail (settings-panel.js leaves its keys out).
+// Restock and Settings are paper tags nailed to the crate's front rail.
 //
-// Same interface as createMenu() (menu.js), so main.js can take either:
 //   const menu = createIndexCrate({ renderer, overlay, onGo, onHome })
+//   menu.setSections([{ index, title }]) / setCurrent(index) / show(on, instant) / tilt(tx, ty)
+//   menu.update(dt, cursorX01, atRack, heldRecordBox, framed)   every frame
+//   menu.blockers() / over / box / rects()
 //   menu.onTag = (id) => ...        'restock' | 'settings' pressed
 //   menu.setTag('restock', { label, hot })   Restock's progress on its tag
 // overlay: the in-shop player's { scene, camera } (suitcase/player.js), whose lights it shares.
@@ -19,7 +21,7 @@ import { painted, brushUV } from './model.js';
 import { strokesTexture } from './paint.js';
 import { fitObject, ndcBounds } from './fit.js';
 import { crispText } from '../materials.js';
-import { makeFitter } from '../menu.js';
+import { makeFitter } from '../ui/fit-words.js';
 import { COLORS } from '../ui/tokens.js';
 import { FONT, onLettering } from '../style.js';
 import { iconPaths } from '../ui/icons.js';
@@ -305,6 +307,7 @@ export function createIndexCrate({ renderer, overlay, onGo, onHome } = {}) {
   // ---- the sharp layer: every name again, at the screen's resolution, laid over its tab ----
   const sharp = document.createElement('canvas');
   sharp.setAttribute('aria-hidden', 'true');
+  sharp.className = 'ic-sharp';
   sharp.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:var(--sienna-z-chrome);display:none;';
   document.body.appendChild(sharp);
   const sg = sharp.getContext('2d');
@@ -377,6 +380,7 @@ export function createIndexCrate({ renderer, overlay, onGo, onHome } = {}) {
   // ---- keyboard and screen readers: real buttons, out of sight ----
   const nav = document.createElement('nav');
   nav.setAttribute('aria-label', 'Shelves');
+  nav.className = 'ic-shelves';
   nav.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;';
   document.body.appendChild(nav);
   function buildA11y() {
@@ -407,6 +411,7 @@ export function createIndexCrate({ renderer, overlay, onGo, onHome } = {}) {
   let onLayout = null;   // after each layout (the player's caption keeps clear of the crate)
   const pressTag = (tag) => onTag?.(tag.id);
   const tagBox = document.createElement('div');
+  tagBox.className = 'ic-tags';
   tagBox.style.cssText = nav.style.cssText;
   document.body.appendChild(tagBox);
   for (const tag of tags) {

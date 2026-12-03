@@ -88,7 +88,10 @@ try {
     f.caption.setState(f.state); f.caption.show(true);
     f.liner = createLiner({ music: f.music });
     f.panel = createSettingsPanel({ music: f.music, onTour: () => f.tour.restart() });
-    f.panel.show(true);
+    // what opens Settings in the shop: the crate's Settings tag, a real (hidden) button behind it
+    f.opener = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Settings', className: 'fixture-opener' });
+    f.opener.addEventListener('click', () => f.panel.toggle());
+    document.body.appendChild(f.opener);
     f.tour = createTour({ music: f.music, playerBox: () => ({ right: innerWidth - 40, bottom: innerHeight + 80 }) });
     f.tour.setState(f.state);
     f.witness = keyButton('Lettering witness');
@@ -98,7 +101,7 @@ try {
     await Promise.all([document.fonts.ready, f.caption.ready()]);
   });
   await wait(800);
-  const opener = page.locator('.st-btn').getByRole('button', { name: 'Settings', exact: true });
+  const opener = page.locator('.fixture-opener');
   await opener.focus(); await page.keyboard.press('Enter'); await wait(750);
   const dialog = page.locator('.st-settings [role="dialog"]');
   assert.equal(await dialog.getAttribute('aria-modal'), 'true');
@@ -137,7 +140,7 @@ try {
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('sienna.settings')).font), 'caveat');
   const keys = await page.locator('.ui-key').evaluateAll(els => els.filter(el => el.offsetWidth)
     .map(el => /Caveat/.test(getComputedStyle(el).fontFamily) || /Alegreya/.test(getComputedStyle(el).fontFamily)));
-  assert.ok(keys.length >= 2, 'the witness and the Settings key are on screen');
+  assert.ok(keys.length >= 1, 'the witness is on screen');
   assert.equal(keys.every(Boolean), true, 'every visible key takes the new lettering (keycaps keep the serif)');
   assert.equal(await page.evaluate(() => /Caveat/.test(getComputedStyle(fixture.witness).fontFamily)), true);
   assert.equal((await page.evaluate(() => fixture.stats().paper.paints)) - beforeFont, 0, 'a lettering change paints nothing: the keys are plain CSS');

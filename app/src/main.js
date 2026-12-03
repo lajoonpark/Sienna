@@ -17,9 +17,7 @@ import { getCover, setCoverUploader, restoreCovers, trimCovers, coverStats } fro
 import { warmUp } from './warmup.js';
 import { STATIONS, HOME, assignShelves } from './stations.js';
 import { createNav, AT_HOME, paintViews, introBars, BASE_FOV, DOOR_SWING } from './nav.js';
-import { createMenu } from './menu.js';
 import { createIndexCrate } from './suitcase/index-crate.js';
-import { BUTTON_LOOK } from './ui/key.js';
 import { createSearch } from './search.js';
 import { createSettingsPanel } from './settings-panel.js';
 import { createTour } from './tour.js';
@@ -160,7 +158,7 @@ if (flySpec) nav.freeze(flySpec.from, flySpec.to, flySpec.p);
 const pinned = params.get('cam')?.split(',').map(Number); // ?cam=x,y,z,tx,ty,tz pins the camera
 let curT = 0;
 
-// ---- music: the racks, the section menus, the buttons and YouTube Music (or the fake store) ----
+// ---- music: the racks, the crate of shelves and YouTube Music (or the fake store) ----
 const music = createMusic();
 let player = {};
 let playingId = null;
@@ -226,16 +224,9 @@ const suitcase = createPlayer({
 // the lights go down behind any menu, left thin on the suitcase
 onOverlay((open) => { if (open) setLamp(suitcase.drawerScreenPos()); });
 // a hovered record never floats up underneath the suitcase or its caption
-// BUTTON_LOOK 'crate' (?buttons=crate): the shelves are divider cards in a crate beside the case, drawn in its
-// overlay (suitcase/index-crate.js); otherwise keys at the window's sides (menu.js). Both take the same calls.
-const menu = BUTTON_LOOK === 'crate'
-  ? createIndexCrate({ renderer, overlay: suitcase.overlay, onGo: (i) => nav.go(i), onHome: () => nav.go(AT_HOME) })
-  : createMenu({
-    onGo: (i) => nav.go(i),
-    onHome: () => nav.go(AT_HOME),
-    // the suitcase and its caption sit bottom-left; the left menu stays above them
-    getAvoid: () => suitcase.avoidRect(),
-  });
+// the shop's index: the shelves as divider cards in a crate beside the case, drawn in its overlay, with Restock and
+// Settings as tags on its front rail (suitcase/index-crate.js)
+const menu = createIndexCrate({ renderer, overlay: suitcase.overlay, onGo: (i) => nav.go(i), onHome: () => nav.go(AT_HOME) });
 // heading to a rack: make its hover covers while the camera flies (see prewarm in racks/common.js)
 function warm() { if (nav.at !== AT_HOME) racks[nav.at]?.prewarm((tex) => renderer.initTexture(tex)); }
 // pressing an album or playlist record fans its songs out in front of you (src/spread.js); a song or the red
@@ -286,21 +277,18 @@ const search = createSearch({
   onPlay: (item) => { startSong(music, suitcase.suitcase, item); suitcase.dispense(getCover(item.art, 512).tex); },
   onOpenCollection: (item) => openCollection(item, null),
 });
-// Settings (Cmd+, or the SETTINGS word) and top-right Restock button
+// Settings (Cmd+, or the crate's Settings tag), and Restock (the crate's Restock tag)
 const settingsPanel = createSettingsPanel({
   music,
   onTour: () => tour.restart(),
   onRestock: () => loadShelves({ force: true }),
   onClose: liner.restoreQueueFocusAfterSettings,
-  keys: BUTTON_LOOK !== 'crate',   // the crate look hangs Restock and Settings on the crate as tags
 });
-if (menu.setTag) {
-  // the now-playing caption beside the case stops short of the crate in the other corner
-  suitcase.keepCaptionLeftOf(() => menu.box?.left ?? null);
-  menu.onLayout = () => suitcase.relayout();
-  menu.onTag = (id) => (id === 'settings' ? settingsPanel.toggle() : settingsPanel.restock());
-  settingsPanel.onRestockState((s) => menu.setTag('restock', s));
-}
+// the now-playing caption beside the case stops short of the crate in the other corner
+suitcase.keepCaptionLeftOf(() => menu.box?.left ?? null);
+menu.onLayout = () => suitcase.relayout();
+menu.onTag = (id) => (id === 'settings' ? settingsPanel.toggle() : settingsPanel.restock());
+settingsPanel.onRestockState((s) => menu.setTag('restock', s));
 // the first-run tour (src/tour.js): paper notes in the shop once the intro reaches home on a new install
 const tour = createTour({
   music,
@@ -689,7 +677,7 @@ if (!window.sienna || window.sienna.isDev) window.__siennaDebug = {
 // ---- cursor tilt ----
 const tilt = createCameraTilt();
 let pointer = null; // normalised device coords, for picking records
-let cursorX01 = null; // 0..1 across the window, for the side menus
+let cursorX01 = null; // 0..1 across the window, for the crate (it rises when the cursor nears its corner)
 addEventListener('pointermove', (e) => {
   pointerPx.x = e.clientX; pointerPx.y = e.clientY;
   cursorX01 = e.clientX / innerWidth;
@@ -704,7 +692,7 @@ const pointerPx = { x: 0, y: 0 };
 // ---- the camera swings round the record you are on: focus-camera.js ----
 const focusCam = createFocusCamera({
   camera, rig, tilt, nav, racks, pointerPx,
-  blockers: () => [...menu.blockers(), settingsPanel.buttonsBox()],
+  blockers: () => menu.blockers(),
   isPinned: () => !!pinnedPose,
   hoverForced: () => hoverArg !== null,
 });
@@ -881,19 +869,16 @@ function frame(t, dtOverride, draw = true) {
   suitcase.show(ui, shotMode); // the lid flicks open the first time, when the intro reaches home
   suitcase.update(dt, t);
   menu.show(ui, shotMode);
-  settingsPanel.show(ui);
   tour.update(ui && !pinnedPose, tilt.x, tilt.y, nav.at === AT_HOME);
   const uiTiltX = THREE.MathUtils.clamp(tilt.x - focus.yaw * 2.2, -1.2, 1.2);
   const uiTiltY = THREE.MathUtils.clamp(tilt.y + focus.pitch * 2.2, -1.2, 1.2);
   menu.tilt(uiTiltX, uiTiltY);
-  settingsPanel.tilt(uiTiltX, uiTiltY);
   liner.tilt(uiTiltX, uiTiltY);
-  // at a station (or flying to one) the side words step back so the racks stay reachable
-  // side words over the held-up record let the cursor through to it at once (a press on the record never
-  // lands on a button); those it still overlaps once the camera has framed it step aside
+  // at a station (or flying to one) the crate sinks to its top tab so the racks stay reachable; if the held-up
+  // record still overlaps it once the camera has framed it, it drops out of sight
   const hold = held ? { l: (held.all[0] + 1) / 2 * innerWidth, r: (held.all[1] + 1) / 2 * innerWidth, t: (1 - held.all[3]) / 2 * innerHeight, b: (1 - held.all[2]) / 2 * innerHeight } : null;
   // while paint covers the whole picture (the intro's bars, a long trip's wipe) the crate's sharp lettering stands aside
-  menu.setCovered?.((painter?.bars ?? 0) > 0 || (!pinnedPose && nav.wipe > 0.001 && nav.wipe < 1.999));
+  menu.setCovered((painter?.bars ?? 0) > 0 || (!pinnedPose && nav.wipe > 0.001 && nav.wipe < 1.999));
   menu.update(dt, cursorX01, !pinnedPose && nav.at !== AT_HOME, hold, focus.framed);
   if (!draw) return;
   updateLod(camera); // far squares of bricks and flagstones as plain boxes (kit.js)

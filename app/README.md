@@ -42,14 +42,14 @@ are now used by these surfaces merged into `dev`:
 
 | Phase | Surfaces | Implementation and focused check (run from `app/`) |
 | --- | --- | --- |
-| [3 — player and home](https://github.com/lajoonpark/Sienna/pull/3) | Shop/mini now-playing tag, shelf plates, Restock/Settings words and FPS ticket | `src/controls.js`, `src/menu.js`, `src/main.js`; `node scripts/home-check.mjs <out_dir>` |
+| [3 — player and home](https://github.com/lajoonpark/Sienna/pull/3) | Shop/mini now-playing tag, shelf plates, Restock/Settings words and FPS ticket (the shelves and Restock/Settings are now the index crate) | `src/controls.js`, `src/main.js`; `node scripts/home-check.mjs <out_dir>` |
 | [4 — lists](https://github.com/lajoonpark/Sienna/pull/4) | Search, collection songs and Up next | `src/ui/list.js`, `src/list-bar.js`, `src/search.js`, `src/collection-list.js`, `src/liner.js`; `node scripts/lists-check.mjs <out_dir>` |
 | [5 — sheets](https://github.com/lajoonpark/Sienna/pull/5) | Settings, Lyrics, tour notes, status banners and WebGL fallback | `src/ui/sheet.js`, `src/ui/scroll-cue.js`, `src/settings-panel.js`, `src/liner.js`, `src/tour.js`, `src/main.js`; `node scripts/sheets-check.mjs <out_dir>` |
 
-### The index crate (`?buttons=crate`)
+### The index crate
 
-Keys floating over the painting read as a layer stuck on top of it. The `crate` look
-(`BUTTON_LOOK` in `src/ui/key.js`) puts the shop's navigation into the picture instead:
+Keys floating over the painting read as a layer stuck on top of it, so the shop's navigation is part of
+the picture instead, and there are no keys over the shop:
 `src/suitcase/index-crate.js` builds a small wooden record crate in the bottom-right corner, in the
 suitcase's overlay scene (camera space, depth cleared, painted like the case, lit by its lights), so the
 two corners balance. Every shelf is a die-cut divider card in it, HOME at the front; the tabs take turns
@@ -61,9 +61,9 @@ names are painted into the tabs' textures, but the shop is drawn with fewer pixe
 show on a see-through canvas over the crate at the screen's own resolution, bent onto each tab like the
 record name tags (`tagsharp.js`); the painted names come back only while paint covers the whole picture
 (the intro's bars, a long trip's wipe: `menu.setCovered`). Restock and Settings are paper tags nailed
-to its front rail that swing under the cursor (`createSettingsPanel({ keys: false })` leaves its keys out and
-reports Restock's progress through `onRestockState`). Keyboard and screen readers get real buttons, out of
-sight, that lift their card when focused. It has the same interface as `createMenu()`; `main.js` picks one.
+to its front rail that swing under the cursor (they call the settings panel's `toggle()` and `restock()`, and
+Restock's progress reaches its tag through `onRestockState`). Keyboard and screen readers get real buttons, out of
+sight (`.ic-shelves`, `.ic-tags`), that lift their card when focused; the checks drive the crate through them.
 The now-playing caption beside the case stops short of the crate (`keepCaptionLeftOf`). Check:
 `node scripts/crate-check.mjs <out_dir>` (`SIENNA_VIEWPORT=1024x640` for a small window).
 
@@ -214,10 +214,10 @@ shop talks to it only through `window.sienna` (`electron/preload.cjs`).
   the beams are sheets the camera walks through, so each dims away over its last 3 m, `NEAR_FADE`), and after
   dark the lamps wake one by one as the camera nears them (`lampWake` in `src/env.js`). Click or press
   any key to skip it. Your YouTube Music shelves ("Quick picks", "Listen again"...) are the
-  brush-stroke words down both sides of the screen (`src/menu.js`); click one and the camera walks
+  divider cards in the crate in the bottom-right corner (see *The index crate*); click one and the camera walks
   there (`src/nav.js`: along the winding aisle, `SPINE_ORDER`: down the lounge steps, sideways through the stacks, up the glasshouse stair, over the terrace and down into the garden; over the gallery railing). On a long trip (over `FAR_TRIP` 11 m) the camera looks where it is going and turns to the new section over the last fifth. One over `JUMP_TRIP` 20 m (home to the glasshouse or the garden, 27-43 m) is not flown all the way: the camera walks the first 3.5 m, broad oil strokes in the shop's colours are pulled across the 3D picture left to right (under the suitcase and the words; `paintWipe` in `src/oilpaint.js`, `nav.wipe` 0..2 fed to `painter.setWipe`), the camera cuts while they cover it, and they are dragged off the right-hand edge, breaking into bristle tracks, as it walks the last 4.5 m in: 2.55 s in all, the camera never seen faster than a hall trip (`JUMP` in `src/nav.js`). A trip cut short by another click lets its paint back off, or finish coming off. `node scripts/wipe-check.mjs out_dir [to] [from]` flies one on a virtual clock and fails if a cut shows or the paint jumps (`INTERRUPT=frame,station` to cut it short). `node scripts/route-check.mjs [out_dir]` casts rays along every flight and fails if one goes through anything, or if a step inside the hall would hide the hall or the street (frames along each with out_dir). **Tab** /
-  **Shift+Tab** go to the next / previous section, **Esc** or HOME goes back. At a section the words
-  step back to the edges until the cursor comes near them.
+  **Shift+Tab** go to the next / previous section, **Esc** or HOME goes back. At a section the crate
+  sinks to its top tab until the cursor comes near the corner.
 - **Sections** (`src/stations.js`): eight spots in the shop, each with its own kind of rack
   (`src/racks/`): crate table in the hall, cube shelf under the gallery, records leaning on a plinth
   upstairs, a stepped easel on the counter, picture ledges on the lounge's record wall, a library shelf with a
@@ -249,10 +249,9 @@ to the other and back. The lock shares the rack's lift pick each frame and relea
   record is up, since turning the camera would slide the record across the rack. Once the camera has
   come to rest framing a lifted record it latches there (`framed`, `framedAtRest` in
   `src/racks/hover.js`; `restPx`/`restZoom`/`restSwing` in `src/focus-camera.js`'s FOCUS), so nothing the record
-  does later — the cursor moving on it, the side words — sends the camera off again until the next
-  record. Side words a held record still overlaps (`menu.update`'s `hold`) go inert at once, so a
-  press on the record can never land on a button; once the record is framed (`aside`) the words it
-  still covers slide off to their edge and fade until it goes down.
+  does later — the cursor moving on it, the crate — sends the camera off again until the next
+  record. A held record the crate still stands over takes the crate out of its way: once the record is
+  framed (`aside`) the crate drops out of sight until it goes down.
   The plant-room spinner also turns by hand: scroll sideways (trackpad swipe), or press on the stand and
   drag it round; let go with a flick and it keeps spinning, slowing down (`wheel` / `grab` / `dragTo` /
   `release` in `src/racks/spinner.js`, wired in `main.js`). A press that drags is not a click, and
@@ -304,11 +303,11 @@ to the other and back. The lock shares the rack's lift pick each frame and relea
   no wobble or wash inside, since its own textures are already painted with oil dabs: washed, it went blurry and its
   sharp button icons slid off their caps. `?overwash=0..1` gives it that share of the shop's wash back
   (its own wash pass then runs in its box again, ~1 ms).
-- **Home chrome**: shelf words and Home share kit brush plates, with fitted multi-line labels and `aria-current` on the active shelf.
-  The top-right Restock and Settings controls are ink words with icons; Restock spins while busy and reports Done! on success.
-  The FPS readout is a fixed 160 px serif paper ticket at bottom right, clear of Home and the shelves.
-  `home-check` also checks Restock success/failure, captures all four letterings at 1280×720 and 1024×640,
-  and checks the inset utilities and FPS ticket stay clear of the frame and shelf words.
+- **Home chrome**: no keys over the shop: the shelves, HOME, Restock and Settings are the index crate's cards and tags.
+  Restock's tag says Restocking… while busy and Done! on success. The FPS readout is a fixed 160 px serif paper
+  ticket at top right, clear of the crate. `home-check` checks Restock success/failure through `onRestockState`,
+  captures all four letterings at 1280×720 and 1024×640, and checks every crate name stays on screen and the FPS
+  ticket clear of the crate.
 - **Mini player**: **⌃⌥K** anywhere opens the same suitcase at the cursor on a full-bleed oil-dabbed canvas card
   (`mini.html`, `electron/mini.cjs`); the lid flicks open on a physical hinge (`src/lid.js`). Esc,
   clicking away or ⌃⌥K again shuts it, and so does moving the cursor out of it once the cursor has been over it
@@ -347,7 +346,7 @@ to the other and back. The lock shares the rack's lift pick each frame and relea
   combination reaches the card. A combination already used by another of the three is refused, and so is a
   global one the system will not give (another app owns it). Check:
   `npm run build && xvfb-run -a node scripts/shortcuts-check.mjs out`.
-- **Settings**: the SETTINGS word (top right) or **⌘,** (Ctrl+, elsewhere) opens a paper card
+- **Settings**: the crate's Settings tag or **⌘,** (Ctrl+, elsewhere) opens a paper card
   (`src/settings-panel.js`, stored by `src/settings.js` in localStorage, shared with the mini window).
   A side rail picks a page: *Account*, *Look* (Cover art, Lettering, Cover carousel), *Playback* (Start of a song),
   *Performance* (Smoothness, Sharpness, Auto cool-down, Frame rate), *Shortcuts*, *Tour*. ↑/↓ or Tab move through the rail; it opens on

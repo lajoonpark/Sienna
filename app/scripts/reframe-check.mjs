@@ -42,10 +42,8 @@ for (const at of stations) {
         let live = 0;
         if (box) {
           const l = (box.all[0] + 1) / 2 * innerWidth, r = (box.all[1] + 1) / 2 * innerWidth, t = (1 - box.all[3]) / 2 * innerHeight, bb = (1 - box.all[2]) / 2 * innerHeight;
-          for (const e of document.querySelectorAll('.mn.show button')) {
-            const q = e.getBoundingClientRect();
-            if (q.left < r && q.right > l && q.top < bb && q.bottom > t && getComputedStyle(e).pointerEvents !== 'none' && !e.closest('.faded')) live++;
-          }
+          // the crate while it stands up (blockers() is empty once it has sunk out of the way)
+          for (const q of d.menu.blockers()) if (q.l < r && q.r > l && q.t < bb && q.b > t) live++;
         }
         out.push({ t: (f + 1) * 1000 / 60, x: c.x, y: c.y, z: c.z, h: d.rack.hovered, live });
       }

@@ -20,10 +20,10 @@
 // up / down (pan, in its own frame, panRate) so the record and its name tag sit inside the window (edge px
 // in from it, floor = NDC y of the tucked suitcase) and off the buttons (pad px round them), as far as it
 // takes, short of the cursor leaving the cover (it stays keep px inside its edges). Only what that cannot
-// clear makes the zoom give up (cut: 0 = full zoom, 1 = none, cutRate per second), and only side words
-// still in the way after that step aside (menu.update's hold). All of that happens while the camera
+// clear makes the zoom give up (cut: 0 = full zoom, 1 = none, cutRate per second), and only a crate still in
+// the way after that gets out of it (menu.update's hold). All of that happens while the camera
 // comes round to the record: once it is at rest there (framed) the framing holds until the next record, so
-// nothing the record does later (side words stepping aside, the cursor moving on it) sends the camera off again.
+// nothing the record does later (the crate getting out of the way, the cursor moving on it) sends the camera off again.
 //
 //   const focusCam = createFocusCamera({ camera, rig, tilt, nav, racks, pointerPx, blockers, isPinned, hoverForced });
 //   focusCam.update(dt, rack, pointer) -> the rack's hit under the cursor (or null), for rack.update

@@ -14,7 +14,7 @@ node scripts/<name>-check.mjs <out_dir>   # headless browser checks against the 
 Which check for what: `lists-check` (search, collection list, Up next, carousels), `sheets-check`
 (Settings, Lyrics, tour notes, banners), `home-check` (now-playing tag, shelf words, fps ticket),
 `search-check`, `spread-check` (album spread), `covers-check` (covers are let go of), `account-check`,
-`tour-check`, `crate-check` (the `?buttons=crate` index crate), `mini-suggest-check`, `mini-close-check`,
+`tour-check`, `crate-check` (the index crate: shelves, Restock, Settings), `mini-suggest-check`, `mini-close-check`,
 `mini-leave-check`. Each takes 10 to 80 s.
 
 - The checks start their own Vite server on a fixed port. If one fails at once with "Port … is already in

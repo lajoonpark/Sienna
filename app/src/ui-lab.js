@@ -632,7 +632,7 @@ async function buildFullLab(samples) {
     const { sec } = makeSection(
       'lab-keys',
       'Keys',
-      'Used by: shelf names, Home, Sign in, and each surface’s one primary action.',
+      'Used by: the tour’s Sign in, and each surface’s one primary action.',
       { seed: 29 },
     );
 
@@ -679,7 +679,7 @@ async function buildFullLab(samples) {
     const { sec } = makeSection(
       'lab-ink',
       'Paper keys',
-      'Used by: top-right utilities (Restock, Settings), Settings actions, Shuffle, and Retry actions.',
+      'Used by: Settings actions, Shuffle, and Retry actions.',
       { seed: 37 },
     );
 
@@ -837,7 +837,7 @@ async function buildFullLab(samples) {
     const { sec } = makeSection(
       'lab-icons',
       'Icons',
-      'Used by: stamps, Search bar, top-right utilities, and Collection header, and list-row kind marks (19 hand-drawn SVGs).',
+      'Used by: stamps, Search bar, the crate\'s Restock and Settings tags, Collection header, and list-row kind marks (19 hand-drawn SVGs).',
       { seed: 59 },
     );
     const grid = el('div', 'lab-icons-grid');

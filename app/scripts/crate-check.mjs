@@ -1,4 +1,4 @@
-// The crate look (?buttons=crate, suitcase/index-crate.js): the shelves as divider cards in a crate beside
+// The shop's index crate (suitcase/index-crate.js): the shelves as divider cards in a crate beside
 // the case, Restock and Settings as tags on its front rail. Checks that every name shows and none overlaps,
 // hover lifts a card, a press goes there and never reaches the racks, the crate sinks at a rack and comes back
 // near the corner, the hidden buttons work from the keyboard, and the tags open Settings and run Restock.
@@ -23,13 +23,20 @@ const rects = () => debug(() => window.__siennaDebug.menu.rects());
 const mid = (r) => [(r.left + r.right) / 2, (r.top + r.bottom) / 2];
 const shot = (name) => page.screenshot({ path: `${out}/${name}.png` });
 try {
-  await page.goto(`http://127.0.0.1:${port}/?at=home&buttons=crate`, { timeout: 180000 });
+  await page.goto(`http://127.0.0.1:${port}/?at=home`, { timeout: 180000 });
   await page.waitForFunction(() => window.__siennaDebug?.state.introDone, null, { timeout: 120000 });
   await wait(2500);
   await shot('1-home');
 
   // no keys left floating over the picture
-  assert.equal(await page.locator('.mn .ui-key, .st-btn .ui-key').count(), 0, 'keys are still on the page');
+  // (closed panels keep their keys in the page, see-through: only what can be seen counts)
+  const keys = await page.locator('.ui-key').evaluateAll((ks) => ks.filter((k) => {
+      if (!k.getClientRects().length) return false;
+      for (let p = k; p; p = p.parentElement) { const cs = getComputedStyle(p); if (+cs.opacity === 0 || cs.visibility === 'hidden' || cs.display === 'none') return false; }
+      const r = k.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+    })
+    .map((k) => `${k.textContent.trim()} in .${[...(k.closest('[class]:not(.ui-key)')?.classList ?? [])].join('.')}`));
+  assert.deepEqual(keys, [], 'keys are still on the page');
 
   // every shelf has a tab, HOME at the front is the one you are at, and no two tabs in a lane overlap
   const sections = await debug(() => { const s = window.__siennaDebug.state.sections; return Array.isArray(s) ? s.length : s; });
@@ -78,13 +85,13 @@ try {
 
   // keyboard: the hidden buttons lift their card and go
   await page.mouse.move(vw * 0.45, vh * 0.45, { steps: 3 });
-  await page.focus('nav[aria-label="Shelves"] button');
+  await page.focus('.ic-shelves button');
   await wait(800);
   await shot('5-focus');
   await page.keyboard.press('Enter');
   await wait(200);
   assert.equal(await debug(() => window.__siennaDebug.state.at), 0, 'Enter on the first shelf did not go there');
-  await page.locator('nav[aria-label="Shelves"] button', { hasText: 'Home' }).focus();
+  await page.locator('.ic-shelves button', { hasText: 'Home' }).focus();
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.__siennaDebug.state.settled && window.__siennaDebug.state.at === -1, null, { timeout: 30000 });
   await page.mouse.move(vw * 0.5, vh * 0.3, { steps: 3 });

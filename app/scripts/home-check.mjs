@@ -47,7 +47,6 @@ try {
   await page.waitForFunction(() => window.__uiLab?.ready);
   await page.evaluate(async () => {
     const { keyButton } = await import('/src/ui/key.js');
-    const { createMenu } = await import('/src/menu.js');
     const { createSettingsPanel } = await import('/src/settings-panel.js');
     const check = (on, message) => { if (!on) throw Error(message); };
     const tick = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -77,71 +76,49 @@ try {
     b.destroy();
     b.remove();
 
-    const picked = [];
-    const menu = createMenu({ onGo: index => picked.push(index), onHome: () => picked.push('home') });
-    await menu.ready();
-    menu.setSections(Array.from({ length: 12 }, (_, index) => ({ index, title: index ? `A shelf with a long painted title ${index}` : '' })));
-    menu.setCurrent(2);
-    menu.show(true, true);
-    const buttons = [...document.querySelectorAll('.mn.l button, .mn.r button')];
-    check(buttons.length === 10 && document.querySelectorAll('.mn.l button').length === 5, 'PER_SIDE changed');
-    check(buttons[0].getAttribute('aria-label') === 'Untitled', 'empty shelf fallback');
-    check(buttons[2].getAttribute('aria-current') === 'true' && buttons.every(b => !b.hasAttribute('aria-pressed') && b.tabIndex === 0), 'shelf state/focus');
-    buttons[2].click();
-    const home = document.querySelector('.mn.h button');
-    check(home.getAttribute('aria-label') === 'Back to the entrance', 'Home accessible name');
-    home.click();
-    check(picked.join() === '2,home', 'menu navigation callbacks');
-    menu.setSections([]);
-    check(!document.querySelectorAll('.mn.l button, .mn.r button').length, 'empty menu');
-
+    // Restock's progress, as the crate's Restock tag hears it (onRestockState)
     let calls = 0, resolveRestock;
     const panel = createSettingsPanel({ onRestock: () => { calls++; return new Promise(resolve => { resolveRestock = resolve; }); } });
-    panel.show(true);
-    const restock = document.querySelector('.st-btn .ui-key');
-    check(restock.getAttribute('aria-description') && !restock.hasAttribute('title'), 'Restock description');
+    const states = [];
+    panel.onRestockState(s => states.push(s));
+    const now = () => states.at(-1);
     const pending = panel.restock();
-    check(restock.disabled && restock.classList.contains('ui-key--spin'), 'Restock busy state');
+    check(now().label === 'Restocking…' && now().hot && now().busy, 'Restock busy state');
     await panel.restock();
     check(calls === 1, 'duplicate Restock request');
     resolveRestock({ ok: true });
     await pending;
-    check(!restock.disabled && !restock.classList.contains('ui-key--spin') && restock.textContent === 'Done!', 'Restock success');
+    check(now().label === 'Done!' && now().hot && !now().busy, 'Restock success');
     await new Promise(resolve => setTimeout(resolve, 1900));
-    check(restock.textContent === 'Restock', 'Done reset');
+    check(now().label === 'Restock' && !now().hot, 'Done reset');
     const failed = panel.restock();
     resolveRestock({ ok: false });
     await failed;
-    check(restock.textContent === 'Restock' && !restock.disabled && !restock.classList.contains('is-on'), 'Restock failure');
+    check(now().label === 'Restock' && !now().hot && !now().busy, 'Restock failure');
     const throwing = createSettingsPanel({ onRestock: () => { throw Error('offline'); } });
+    const thrown = [];
+    throwing.onRestockState(s => thrown.push(s));
     await throwing.restock();
-    const last = [...document.querySelectorAll('.st-btn .ui-key')].at(-2);
-    check(last.textContent === 'Restock' && !last.disabled && !last.classList.contains('ui-key--spin'), 'Restock rejection');
+    check(thrown.at(-1).label === 'Restock' && !thrown.at(-1).busy, 'Restock rejection');
+    check(!document.querySelector('.st-btn, .mn'), 'the old top-right and side keys are gone');
   });
-  console.log('PASS keys/menu: two/three lines, string/empty labels, current/pressed API, 5-per-side, empty shelves, Home callbacks');
-  console.log('PASS utilities: icon keys, accessible description, busy spinner/guard, Done reset, failure and rejection');
+  console.log('PASS keys: two/three lines, string/empty labels, current/pressed API');
+  console.log('PASS Restock: busy/guard, Done reset, failure and rejection reach the tag; no top-right or side keys');
 
   await page.goto(`http://127.0.0.1:${port}/?shot=1&wc=0&at=home`);
   await page.waitForFunction(() => !!window.__seek);
   await page.evaluate(() => window.__seek(30));
   await page.waitForTimeout(500);
-  // the keys are plain CSS: a lettering change re-letters every one of them, and paints nothing
-  const relettered = await page.evaluate(async () => {
-    const { paperStats } = await import('/src/ui/paper.js');
-    const { settings } = await import('/src/settings.js');
-    const keys = () => [...document.querySelectorAll('.ui-key')].filter(b => b.offsetWidth && b.offsetHeight);
-    const paints = paperStats().paints;
-    settings.set('font', 'kaushan');
-    await document.fonts.load('64px "Kaushan Script"');
-    await new Promise(resolve => setTimeout(resolve, 300));
-    return { visible: keys().length, inFace: keys().filter(b => /Kaushan/.test(getComputedStyle(b).fontFamily)).length,
-      painted: paperStats().paints - paints, images: keys().filter(b => b.querySelector('canvas, img')).length };
-  });
-  assert.ok(relettered.visible >= 3, 'the shelf, Restock and Settings keys are on screen');
-  assert.equal(relettered.inFace, relettered.visible, 'every visible key takes the new lettering');
-  assert.equal(relettered.painted + relettered.images, 0, 'a lettering change paints nothing for the keys');
-  console.log(`PASS lettering: ${relettered.inFace}/${relettered.visible} keys re-lettered, nothing painted`);
-  await page.locator('.mn.l button').first().click();
+  // no keys stand over the shop: the shelves, Restock and Settings are the crate's (crate-check covers it)
+  // (closed panels keep their keys in the page, see-through: only what can be seen counts)
+  assert.equal(await page.locator('.ui-key').evaluateAll(keys => keys.filter((k) => {
+      if (!k.getClientRects().length) return false;
+      for (let p = k; p; p = p.parentElement) { const cs = getComputedStyle(p); if (+cs.opacity === 0 || cs.visibility === 'hidden' || cs.display === 'none') return false; }
+      const r = k.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+    }).length), 0, 'a key is over the shop');
+  console.log('PASS chrome: no keys over the shop at home');
+  // to the first shelf, by the crate's (hidden) button for it
+  await page.evaluate(() => document.querySelector('.ic-shelves button').click());
   await page.evaluate(() => {
     const music = window.__siennaDebug.music, command = music.command.bind(music);
     window.__chromeCommands = [];
@@ -396,21 +373,15 @@ console.log('PASS live overlays: Search, Settings, Queue, Lyrics, collection and
       await page.mouse.move(width / 2, height / 2);
       await page.evaluate(() => window.__seek(30));
       await page.waitForTimeout(300);
-      const bounds = await page.locator('.st-btn .ui-key-label').evaluateAll(labels => labels.map(label => {
-        const range = document.createRange();
-        range.selectNodeContents(label);
-        const r = range.getBoundingClientRect();
-        return { text: label.textContent, left: r.left, top: r.top, right: r.right, bottom: r.bottom, safe: r.left >= 64 && r.top >= 48 && r.right <= innerWidth - 80 && r.bottom <= innerHeight - 48 };
-      }));
-      assert.ok(bounds.every(b => b.safe), 'utilities crossed painted frame: ' + JSON.stringify({ width, height, font, bounds }));
-      const overlap = await page.locator('.fps-ticket').evaluate(ticket => {
+      // every tab and tag of the crate inside the window, and the FPS ticket clear of the crate
+      const { tabs, tags, crate } = await page.evaluate(() => window.__siennaDebug.menu.rects());
+      const offscreen = [...tabs, ...tags].filter(t => t.left < 0 || t.top < 0 || t.right > width || t.bottom > height);
+      assert.deepEqual(offscreen.map(t => t.label), [], `crate names off screen at ${width}x${height} ${font}`);
+      const overlap = await page.locator('.fps-ticket').evaluate((ticket, c) => {
         const r = ticket.getBoundingClientRect();
-        return [...document.querySelectorAll('.mn button')].filter(button => button.offsetWidth && getComputedStyle(button).visibility !== 'hidden').some(button => {
-          const b = button.getBoundingClientRect();
-          return r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
-        });
-      });
-      assert.equal(overlap, false, 'FPS overlaps Home/shelves');
+        return r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top;
+      }, crate);
+      assert.equal(overlap, false, 'FPS overlaps the crate');
       await page.screenshot({ path: `${out}/home-${font}-${width}x${height}.png` });
     }
   }
@@ -420,8 +391,11 @@ console.log('PASS live overlays: Search, Settings, Queue, Lyrics, collection and
   await page.mouse.move(640, 300);
   await page.evaluate(async () => { await window.__seek(30); await window.__seek(32); });
   await page.waitForTimeout(300);
-  assert.equal(await page.locator('.mn.l').evaluate(el => el.classList.contains('faded')), true);
-  assert.equal(await page.locator('.mn button[aria-current="true"]').count(), 1);
+  // at a station the crate sinks to its top tab, and the shelf you are at is the one lit
+  const atStation = await page.evaluate(() => window.__siennaDebug.menu.rects().tabs);
+  assert.ok(atStation.at(-1).top > 720, 'the crate does not sink at a station');
+  assert.equal(atStation.filter(t => t.current).length, 1);
+  assert.equal(await page.locator('.ic-shelves button[aria-current]').count(), 1);
   await page.screenshot({ path: `${out}/station-amatic-1280x720.png` });
   assert.deepEqual(errors, []);
   console.log(`PASS screenshots: eight home font/size combinations and receded active station -> ${out}`);

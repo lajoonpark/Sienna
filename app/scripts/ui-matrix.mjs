@@ -245,16 +245,16 @@ async function captureHomeSurfaces(page, vw, vh, fontKey, shotDir) {
     });
   }
 
-  // 3. home-restock (Restocking… active hot state on top-right button)
+  // 3. home-restock (Restocking… on the crate's Restock tag)
   if (want.has('home-restock')) {
     await page.evaluate(() => {
       const d = window.__siennaDebug;
       window.__origShelves = d.music.shelves;
       d.music.shelves = () => new Promise((res) => { window.__resolveRestock = res; });
     });
-    await domClick(page, '.st-btn button', 'Restock');
+    await domClick(page, '.ic-tags button', 'Restock');
     await page.waitForFunction(
-      () => document.querySelector('.st-btn button:disabled, .st-btn .st-w.on')?.textContent?.includes('Restocking'),
+      () => [...document.querySelectorAll('.ic-tags button')].some((b) => b.textContent.includes('Restocking')),
       null,
       { timeout: 5000 },
     );
@@ -452,7 +452,7 @@ async function captureHomeSurfaces(page, vw, vh, fontKey, shotDir) {
   ];
   if (wantAny(settingsSurfaces)) {
     const accountName = await page.evaluate(async () => (await window.__siennaDebug.music.account()).name);
-    await domClick(page, '.st-btn button', 'Settings');
+    await domClick(page, '.ic-tags button', 'Settings');
     await page.waitForSelector('.st-settings.show, .st-veil.show', { timeout: 10000 });
     await wait(750);
 
@@ -507,13 +507,13 @@ async function captureHomeSurfaces(page, vw, vh, fontKey, shotDir) {
   }
 
   if (want.has('banner-error')) {
-    await page.waitForFunction(() => document.querySelector('.st-btn button')?.textContent?.trim() === 'Restock', null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => document.querySelector('.ic-tags button')?.textContent?.trim() === 'Restock', null, { timeout: 5000 }).catch(() => {});
     await page.evaluate(() => {
       const d = window.__siennaDebug;
       window.__origShelvesErr = d.music.shelves;
       d.music.shelves = async () => { throw new Error('network error'); };
     });
-    await domClick(page, '.st-btn button', 'Restock');
+    await domClick(page, '.ic-tags button', 'Restock');
     await page.waitForFunction(
       () => document.querySelector(':is(.ui-banner.show .ui-banner-msg, .ln-banner.show .ln-bmsg)')?.textContent?.includes('Could not reach'),
       null,
@@ -530,14 +530,14 @@ async function captureHomeSurfaces(page, vw, vh, fontKey, shotDir) {
   }
 
   if (want.has('banner-restock')) {
-    await page.waitForFunction(() => document.querySelector('.st-btn button')?.textContent?.trim() === 'Restock', null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => document.querySelector('.ic-tags button')?.textContent?.trim() === 'Restock', null, { timeout: 5000 }).catch(() => {});
     await page.evaluate(() => {
       const d = window.__siennaDebug;
       window.__origShelvesRestock = d.music.shelves;
       d.music.shelves = async () => { throw new Error('offline'); };
       Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
     });
-    await domClick(page, '.st-btn button', 'Restock');
+    await domClick(page, '.ic-tags button', 'Restock');
     await page.waitForFunction(
       () => document.querySelector(':is(.ui-banner.show .ui-banner-msg, .ln-banner.show .ln-bmsg)')?.textContent?.includes('restock'),
       null,

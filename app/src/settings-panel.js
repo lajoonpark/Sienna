@@ -1,7 +1,7 @@
 import { createSheet } from './ui/sheet.js';
 import { createScrollCue } from './ui/scroll-cue.js';
 import { smoothWheel } from './ui/smooth-scroll.js';
-// Settings: the Settings sign top-right and Cmd+, (Ctrl+, elsewhere) tip up a crate card in the middle
+// Settings: the Settings tag on the crate (suitcase/index-crate.js) and Cmd+, (Ctrl+, elsewhere) tip up a crate card in the middle
 // of the screen. Its divider tabs pick a page (Account, Look, Playback, Performance, Shortcuts, Tour,
 // About). Each setting is a row: what it is on the left, a switch (or its buttons) on the right. Changes
 // apply at once and are remembered (settings.js). Esc, the close stamp or clicking outside the card
@@ -17,19 +17,10 @@ import { smoothWheel } from './ui/smooth-scroll.js';
 import { FONTS } from './style.js';
 import { injectTokens } from './ui/tokens.js';
 import { inkButton, segmented } from './ui/inputs.js';
-import { keyButton } from './ui/key.js';
 import { settings } from './settings.js';
 import { shortcuts, fromEvent } from './shortcuts.js';
 
 const CSS = `
-.st-btn { position: fixed; top: max(calc(var(--sienna-space-8) + var(--sienna-space-6)), 7vh); right: max(calc(var(--sienna-space-10) * 2), 8vw); z-index: var(--sienna-z-chrome); pointer-events: none; perspective: 900px; perspective-origin: 80% 50%;
-  line-height: 1; user-select: none; opacity: 0; transition: opacity var(--sienna-dur-slow) ease; }
-.st-btn.show { opacity: .96; }
-.st-btn-stack { display: flex; align-items: center; gap: var(--sienna-space-1); transform-style: preserve-3d; transform-origin: 100% 50%; will-change: transform; }
-.st-btn-stack { gap: var(--sienna-space-2); }
-.st-btn .ui-key { pointer-events: auto; }
-.st-btn:not(.show) .ui-key { pointer-events: none; }
-
 .st-settings .ui-sheet-card { width: var(--ui-sheet-w); height: min(560px, calc(100dvh - var(--sienna-space-10) * 3));
   margin-top: var(--sienna-space-8); }
 .st-settings .ui-sheet-head { align-items: center; margin-bottom: 0; padding-bottom: var(--sienna-space-2);
@@ -87,38 +78,26 @@ const CSS = `
 
 const action = (text, onClick, danger = false) => inkButton(text, { onClick, danger });
 
-// keys: false leaves the top-right Restock and Settings keys out (BUTTON_LOOK 'crate' hangs them on the crate as tags,
-// which follow Restock's progress through onRestockState).
-export function createSettingsPanel({ music = null, onTour = null, onRestock = null, onClose = null, keys = true } = {}) {
+// Restock and Settings themselves are tags on the crate (suitcase/index-crate.js): they call restock() and toggle(),
+// and the Restock tag follows its progress through onRestockState.
+export function createSettingsPanel({ music = null, onTour = null, onRestock = null, onClose = null } = {}) {
   injectTokens();
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
 
-  // Top-right keys: Restock, Settings — angled & reactive like the side menus
-  const btnWrap = document.createElement('div');
-  btnWrap.className = 'st-btn';
-  const btnStack = document.createElement('div');
-  btnStack.className = 'st-btn-stack';
-  btnWrap.appendChild(btnStack);
-  let restockBtn = null;
   let restocking = false;
   let restockResetTimer = 0;
 
   const restockWatchers = new Set();
   function setRestockLabel(text, hot = false) {
     for (const fn of restockWatchers) fn({ label: text, hot, busy: restocking });
-    if (!restockBtn) return;
-    restockBtn.setLabel(text);
-    restockBtn.classList.toggle('is-on', hot);   // lit while it is working or has just done it
   }
 
   async function runRestock() {
     if (!onRestock || restocking) return;
     clearTimeout(restockResetTimer);
     restocking = true;
-    restockBtn?.setDisabled(true);
-    restockBtn?.setSpinning(true);
     setRestockLabel('Restocking…', true);
     const t0 = performance.now();
     let ok = true;
@@ -131,8 +110,6 @@ export function createSettingsPanel({ music = null, onTour = null, onRestock = n
     const elapsed = performance.now() - t0;
     if (elapsed < 400) await new Promise((r) => setTimeout(r, 400 - elapsed));
     restocking = false;
-    restockBtn?.setDisabled(false);
-    restockBtn?.setSpinning(false);
     setRestockLabel(ok ? 'Done!' : 'Restock', ok);
     if (ok) {
       restockResetTimer = setTimeout(() => {
@@ -141,18 +118,6 @@ export function createSettingsPanel({ music = null, onTour = null, onRestock = n
     }
   }
 
-  if (onRestock) {
-    restockBtn = keyButton('Restock', { icon: 'restock', size: 'sm', tone: 'paper', onClick: () => runRestock() });
-    restockBtn.setAttribute('aria-description', 'Refresh shelves from YouTube Music');
-    btnStack.appendChild(restockBtn);
-  }
-  const btn = keyButton('Settings', { icon: 'settings', size: 'sm', tone: 'paper', onClick: () => toggle() });
-  btnStack.appendChild(btn);
-  btnStack.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (e.detail) e.target.closest('button')?.blur();
-  });
-  if (keys) document.body.appendChild(btnWrap);
 
   const sheet = createSheet({ title: 'Settings',
     width: 'min(calc(var(--sienna-space-10) * 20), calc(100vw - var(--sienna-space-10)))',
@@ -546,7 +511,7 @@ export function createSettingsPanel({ music = null, onTour = null, onRestock = n
     openNow = true;
     if (page || !current) show(page || 'account');
     else PAGES.find(x => x.id === current)?.onShow?.();
-    sheet.open({ returnFocusTo: document.activeElement === document.body ? btn : document.activeElement });
+    sheet.open();   // focus goes back to whatever had it (the crate's hidden Settings button, from the keyboard)
     railWords[current].focus({ preventScroll: true });
     refreshLayout();
   }
@@ -578,26 +543,12 @@ export function createSettingsPanel({ music = null, onTour = null, onRestock = n
   const shot = new URLSearchParams(location.search);
   if (shot.has('settings')) open(shot.get('settings') || null);
 
-  function tilt(tx = 0, ty = 0) {
-    btnStack.style.transform = `rotateY(${-30 + tx * 10}deg) rotateX(${-ty * 8}deg) rotateZ(${2 - tx * 1.5}deg)`;
-  }
-  tilt(0, 0);
-
   return {
     open, close, toggle,
     isOpen: () => openNow,
     page: () => current,
-    tilt,
     restock: runRestock,
     // fn({ label, hot, busy }) whenever Restock's word changes; returns an unsubscribe
     onRestockState(fn) { restockWatchers.add(fn); return () => restockWatchers.delete(fn); },
-    // where the top-right words are on screen ({ l, t, r, b } px), or null while they are hidden
-    buttonsBox() {
-      if (!btnWrap.classList.contains('show')) return null;
-      const r = btnStack.getBoundingClientRect();
-      return r.width && r.height ? { l: r.left, t: r.top, r: r.right, b: r.bottom } : null;
-    },
-    // the top-right words show once the intro is over (like the section buttons)
-    show(on) { btnWrap.classList.toggle('show', on); if (on) refreshLayout(); },
   };
 }

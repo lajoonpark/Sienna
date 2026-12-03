@@ -14,7 +14,7 @@
 //                                  covers records; it comes back up while the cursor is on it or a record flies in
 //   player.wake(s)                 come up now and stay up s seconds (a pick: the record is about to fly in)
 //   player.over                    true while the pointer is over the case (keep racks from hovering through it)
-//   player.avoidRect()             the case and its caption as a box on screen in CSS px, for the section menu to keep clear of
+//   player.avoidRect()             the case and its caption as a box on screen in CSS px (the tour's notes keep clear of it)
 import * as THREE from 'three';
 import { createSuitcase } from '../suitcase.js';
 import { createCaption } from '../controls.js';
@@ -308,7 +308,7 @@ export function createPlayer({ renderer, painter, music, camera, onQueue = null,
       if (on && !opened) { opened = true; suitcase.open({ instant }); }
     },
     // The room the player takes on screen, in CSS px (a DOMRect-like box): the case and its caption, for
-    // the section menu to keep clear of.
+    // the tour's notes to keep clear of.
     avoidRect() {
       const c = caption.rect();
       const left = caseRect.left, bottom = caseRect.bottom;
