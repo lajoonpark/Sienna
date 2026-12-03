@@ -7,16 +7,18 @@
 //         'paper'  card stock lettered in ink, the secondary ones (indigo once it is the one that is on)
 //         'hot', 'danger'
 //
-// BUTTON_LOOK: which of three looks the buttons wear (the constant below; ?buttons=cards|tabs|keys tries
-// another, e.g. SIENNA_QUERY="buttons=tabs" npm run dev):
+// BUTTON_LOOK: which of four looks the buttons wear (the constant below; ?buttons=cards|tabs|keys|crate tries
+// another, e.g. SIENNA_QUERY="buttons=crate" npm run dev):
 //   'keys'   as above
 //   'cards'  every key is cut from card stock; indigo only marks the one that is on
 //   'tabs'   keys, but the shelf names stand at the window's edges as a crate's divider tabs (menu.js)
+//   'crate'  no keys over the picture: the shelves are divider cards in a 3D crate beside the suitcase, and
+//            Restock and Settings tags on its front rail (suitcase/index-crate.js)
 import { injectTokens } from './tokens.js';
 import { cardGrain } from './paper.js';
 import { icon } from './icons.js';
 
-const LOOKS = ['keys', 'cards', 'tabs'];
+const LOOKS = ['keys', 'cards', 'tabs', 'crate'];
 const DEFAULT_LOOK = 'keys';
 const asked = new URLSearchParams(globalThis.location?.search ?? '').get('buttons');
 export const BUTTON_LOOK = LOOKS.includes(asked) ? asked : DEFAULT_LOOK;

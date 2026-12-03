@@ -87,7 +87,9 @@ const CSS = `
 
 const action = (text, onClick, danger = false) => inkButton(text, { onClick, danger });
 
-export function createSettingsPanel({ music = null, onTour = null, onRestock = null, onClose = null } = {}) {
+// keys: false leaves the top-right Restock and Settings keys out (BUTTON_LOOK 'crate' hangs them on the crate as tags,
+// which follow Restock's progress through onRestockState).
+export function createSettingsPanel({ music = null, onTour = null, onRestock = null, onClose = null, keys = true } = {}) {
   injectTokens();
   const style = document.createElement('style');
   style.textContent = CSS;
@@ -103,7 +105,9 @@ export function createSettingsPanel({ music = null, onTour = null, onRestock = n
   let restocking = false;
   let restockResetTimer = 0;
 
+  const restockWatchers = new Set();
   function setRestockLabel(text, hot = false) {
+    for (const fn of restockWatchers) fn({ label: text, hot, busy: restocking });
     if (!restockBtn) return;
     restockBtn.setLabel(text);
     restockBtn.classList.toggle('is-on', hot);   // lit while it is working or has just done it
@@ -148,7 +152,7 @@ export function createSettingsPanel({ music = null, onTour = null, onRestock = n
     e.stopPropagation();
     if (e.detail) e.target.closest('button')?.blur();
   });
-  document.body.appendChild(btnWrap);
+  if (keys) document.body.appendChild(btnWrap);
 
   const sheet = createSheet({ title: 'Settings',
     width: 'min(calc(var(--sienna-space-10) * 20), calc(100vw - var(--sienna-space-10)))',
@@ -585,6 +589,8 @@ export function createSettingsPanel({ music = null, onTour = null, onRestock = n
     page: () => current,
     tilt,
     restock: runRestock,
+    // fn({ label, hot, busy }) whenever Restock's word changes; returns an unsubscribe
+    onRestockState(fn) { restockWatchers.add(fn); return () => restockWatchers.delete(fn); },
     // where the top-right words are on screen ({ l, t, r, b } px), or null while they are hidden
     buttonsBox() {
       if (!btnWrap.classList.contains('show')) return null;

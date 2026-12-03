@@ -69,6 +69,7 @@ export function createPlayer({ renderer, painter, music, camera, onQueue = null,
   });
 
   let shown = false, opened = false;
+  let rightBound = null;   // () => CSS px the caption must end before, or null
   place.visible = false;
   suitcase.close({ instant: true });
 
@@ -99,7 +100,9 @@ export function createPlayer({ renderer, painter, music, camera, onQueue = null,
       top: ((1 - b.y1) / 2) * H, bottom: ((1 - b.y0) / 2) * H,
     };
     // the caption sits just right of the case, its bottom edge level with the case's
-    caption.dock({ left: caseRect.right + GAP, bottom: H - caseRect.bottom, maxWidth: Math.min(440, W - caseRect.right - GAP - margin) });
+    // ...and stops short of whatever stands in the other corner (the crate of the 'crate' look)
+    const edge = Math.min(W - margin, rightBound?.() ?? Infinity);
+    caption.dock({ left: caseRect.right + GAP, bottom: H - caseRect.bottom, maxWidth: Math.min(440, edge - caseRect.right - GAP * 2) });
   }
   layout();
   // the box the painter keeps at full quality while the camera travels (watercolour.js), CSS px
@@ -314,6 +317,9 @@ export function createPlayer({ renderer, painter, music, camera, onQueue = null,
       return { left, right, top, bottom, width: right - left, height: bottom - top, x: left, y: top };
     },
     caseBox,
+    // fn() -> CSS px x the caption must stay left of (the crate's left edge); lays out again now
+    keepCaptionLeftOf(fn) { rightBound = fn; layout(); },
+    relayout: () => layout(),
     tuck(on) { tuckWanted = on; },
     wake(seconds = 2.5) { hold = Math.max(hold, seconds); },
     get tucked() { return sunk; },

@@ -108,6 +108,8 @@ const PATHS = Object.freeze({
 });
 
 export const ICON_NAMES = Object.freeze(Object.keys(PATHS));
+// The raw path data (24 x 24 box, stroke 2.1, round caps), for painters that draw an icon into a canvas.
+export const iconPaths = (name) => PATHS[name] ?? [];
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 

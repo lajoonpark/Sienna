@@ -18,6 +18,8 @@ import { warmUp } from './warmup.js';
 import { STATIONS, HOME, assignShelves } from './stations.js';
 import { createNav, AT_HOME, paintViews, introBars, BASE_FOV, DOOR_SWING } from './nav.js';
 import { createMenu } from './menu.js';
+import { createIndexCrate } from './suitcase/index-crate.js';
+import { BUTTON_LOOK } from './ui/key.js';
 import { createSearch } from './search.js';
 import { createSettingsPanel } from './settings-panel.js';
 import { createTour } from './tour.js';
@@ -224,12 +226,16 @@ const suitcase = createPlayer({
 // the lights go down behind any menu, left thin on the suitcase
 onOverlay((open) => { if (open) setLamp(suitcase.drawerScreenPos()); });
 // a hovered record never floats up underneath the suitcase or its caption
-const menu = createMenu({
-  onGo: (i) => nav.go(i),
-  onHome: () => nav.go(AT_HOME),
-  // the suitcase and its caption sit bottom-left; the left menu stays above them
-  getAvoid: () => suitcase.avoidRect(),
-});
+// BUTTON_LOOK 'crate' (?buttons=crate): the shelves are divider cards in a crate beside the case, drawn in its
+// overlay (suitcase/index-crate.js); otherwise keys at the window's sides (menu.js). Both take the same calls.
+const menu = BUTTON_LOOK === 'crate'
+  ? createIndexCrate({ renderer, overlay: suitcase.overlay, onGo: (i) => nav.go(i), onHome: () => nav.go(AT_HOME) })
+  : createMenu({
+    onGo: (i) => nav.go(i),
+    onHome: () => nav.go(AT_HOME),
+    // the suitcase and its caption sit bottom-left; the left menu stays above them
+    getAvoid: () => suitcase.avoidRect(),
+  });
 // heading to a rack: make its hover covers while the camera flies (see prewarm in racks/common.js)
 function warm() { if (nav.at !== AT_HOME) racks[nav.at]?.prewarm((tex) => renderer.initTexture(tex)); }
 // pressing an album or playlist record fans its songs out in front of you (src/spread.js); a song or the red
@@ -286,7 +292,15 @@ const settingsPanel = createSettingsPanel({
   onTour: () => tour.restart(),
   onRestock: () => loadShelves({ force: true }),
   onClose: liner.restoreQueueFocusAfterSettings,
+  keys: BUTTON_LOOK !== 'crate',   // the crate look hangs Restock and Settings on the crate as tags
 });
+if (menu.setTag) {
+  // the now-playing caption beside the case stops short of the crate in the other corner
+  suitcase.keepCaptionLeftOf(() => menu.box?.left ?? null);
+  menu.onLayout = () => suitcase.relayout();
+  menu.onTag = (id) => (id === 'settings' ? settingsPanel.toggle() : settingsPanel.restock());
+  settingsPanel.onRestockState((s) => menu.setTag('restock', s));
+}
 // the first-run tour (src/tour.js): paper notes in the shop once the intro reaches home on a new install
 const tour = createTour({
   music,
@@ -837,7 +851,7 @@ function frame(t, dtOverride, draw = true) {
   const atRack = currentRack();
   // Input can wake a frame from idle. Don't apply that whole idle gap to a fresh cursor target.
   tilt.step(dtOverride ?? Math.min(dt, 1 / 24), !spread.isOpen && (atRack?.hovered ?? -1) >= 0);
-  const rackPointer = !suitcase.over && !spread.isOpen && !collectionList.isOpen() ? pointer : null;
+  const rackPointer = !suitcase.over && !menu.over && !spread.isOpen && !collectionList.isOpen() ? pointer : null;
   const hoverHit = focusCam.update(dt, atRack, rackPointer);
   focusCam.place();
 
@@ -859,7 +873,7 @@ function frame(t, dtOverride, draw = true) {
   // an album or playlist under the cursor: fetch its songs now, so pressing it opens the spread at once
   const hovItem = currentRack()?.core.sleeves[currentRack().hovered]?.item;
   if (canSpread(hovItem)) spread.prefetch(hovItem);
-  spread.update(dt, !suitcase.over ? pointer : null);
+  spread.update(dt, !suitcase.over && !menu.over ? pointer : null);
 
   const ui = nav.introDone || !!pinnedPose;
   suitcase.tuck(!!currentRack() && !pinnedPose); // at a rack the case tucks down out of the records' way
@@ -1071,7 +1085,7 @@ if (shotMode) {
     pacer = createPacer({
       renderer,
       step: (now) => { fps.tick(); frame((now - start) / 1000); watchCamera(); },
-      busy: () => nav.intro || !nav.settled || spread.busy || suitcase.flying || suitcase.tray.moving || suitcase.over || suitcase.suitcase.lidMoving,
+      busy: () => nav.intro || !nav.settled || spread.busy || suitcase.flying || suitcase.tray.moving || suitcase.over || suitcase.suitcase.lidMoving || !!menu.busy,
       // a spinning record on screen wants a smooth turn; otherwise only lanterns and the boil move (Brush strokes: only the ragged border boils; the older looks: all of it)
       idleFps: () => (player?.playerState === 1 && suitcase.tucked < 0.5 ? 30 : 12),
       quality,

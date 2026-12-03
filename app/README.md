@@ -46,6 +46,23 @@ are now used by these surfaces merged into `dev`:
 | [4 — lists](https://github.com/lajoonpark/Sienna/pull/4) | Search, collection songs and Up next | `src/ui/list.js`, `src/list-bar.js`, `src/search.js`, `src/collection-list.js`, `src/liner.js`; `node scripts/lists-check.mjs <out_dir>` |
 | [5 — sheets](https://github.com/lajoonpark/Sienna/pull/5) | Settings, Lyrics, tour notes, status banners and WebGL fallback | `src/ui/sheet.js`, `src/ui/scroll-cue.js`, `src/settings-panel.js`, `src/liner.js`, `src/tour.js`, `src/main.js`; `node scripts/sheets-check.mjs <out_dir>` |
 
+### The index crate (`?buttons=crate`)
+
+Keys floating over the painting read as a layer stuck on top of it. The `crate` look
+(`BUTTON_LOOK` in `src/ui/key.js`) puts the shop's navigation into the picture instead:
+`src/suitcase/index-crate.js` builds a small wooden record crate in the bottom-right corner, in the
+suitcase's overlay scene (camera space, depth cleared, painted like the case, lit by its lights), so the
+two corners balance. Every shelf is a die-cut divider card in it, HOME at the front; the tabs take turns
+left and right and each card stands a step taller than the one in front, so every name shows (read top to
+bottom, back to front). Under the cursor a card rises and its name turns terracotta; the one you are at is a
+terracotta card. At a rack the crate sinks until only the top tabs peek up and rises again when the cursor
+nears the corner, and it gets out of the way of a held-up record. Restock and Settings are paper tags nailed
+to its front rail that swing under the cursor (`createSettingsPanel({ keys: false })` leaves its keys out and
+reports Restock's progress through `onRestockState`). Keyboard and screen readers get real buttons, out of
+sight, that lift their card when focused. It has the same interface as `createMenu()`; `main.js` picks one.
+The now-playing caption beside the case stops short of the crate (`keepCaptionLeftOf`). Check:
+`node scripts/crate-check.mjs <out_dir>` (`SIENNA_VIEWPORT=1024x640` for a small window).
+
 ### Crate cards (menus)
 
 Lajoon asked for the menus to be redone (2026-11-27): the torn-paper sheets, the "roll down" (which

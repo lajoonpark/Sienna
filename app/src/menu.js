@@ -51,7 +51,7 @@ const TABS = BUTTON_LOOK === 'tabs';
 // How the words of one title fit: one line if it fits (shrinking a little), else two balanced lines,
 // else smaller type on up to three; the last resort cuts the end with an ellipsis. Measured with the
 // real lettering font so nothing ever overflows its key.
-function makeFitter() {
+export function makeFitter() {
   const g = document.createElement('canvas').getContext('2d');
   const width = (s, size) => { g.font = `${size}px ${FONT}`; return g.measureText(s).width; };
   // split the words into n lines as evenly as possible (shortest longest-line)

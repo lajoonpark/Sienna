@@ -43,7 +43,7 @@ const brushed = (color, map, sharp = false) => {
 
 // Texture coordinates in the case's own units, each face projected flat, so that a stroke keeps its size
 // and its direction on every part, long or short (the geometry's own stretch one image over each face).
-function brushUV(geo) {
+export function brushUV(geo) {
   const p = geo.getAttribute('position'), n = geo.getAttribute('normal');
   const uv = new Float32Array(p.count * 2);
   for (let i = 0; i < p.count; i++) {
