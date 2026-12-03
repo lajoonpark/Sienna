@@ -113,3 +113,25 @@ test('zoom cut does not trigger when the cursor itself pins the cover past a saf
   const exactOverlap = (0.02 - 1e-5) * (0.04 - 1e-5);
   assert.equal(zoomCutNeeded(onBtnMargin, [0, 0], safe, keep, btn, exactOverlap), false);
 });
+
+test('between two records the one the camera is on keeps it until the cursor is clearly on the other', async () => {
+  const { stickyPick, hoverRing } = await import('../src/racks/hover.js');
+  const ring = hoverRing(10);
+  assert.equal(ring.length, 8);
+  // record 1 left of x = 0, record 2 right of it; the cursor at x px
+  const at = (x) => (dx) => (x + dx < 0 ? 1 : 2);
+  assert.equal(stickyPick(1, at(4), ring), 1, 'just over the line: still on 1');
+  assert.equal(stickyPick(1, at(-3), ring), 1);
+  assert.equal(stickyPick(1, at(15), ring), 2, 'clearly on 2');
+  assert.equal(stickyPick(-1, at(4), ring), 2, 'nothing aimed yet: the plain hit');
+  assert.equal(stickyPick(2, at(4), ring), 2);
+});
+
+test('rack controls and a far miss pass through the hysteresis', async () => {
+  const { stickyPick, hoverRing } = await import('../src/racks/hover.js');
+  const ring = hoverRing(10);
+  assert.equal(stickyPick(3, () => 1002, ring), 1002);
+  assert.equal(stickyPick(3, () => -1, ring), -1);
+  // a gap right beside the aimed record: it keeps it rather than swinging home
+  assert.equal(stickyPick(3, (dx) => (dx < 0 ? 3 : -1), ring), 3);
+});

@@ -892,6 +892,8 @@ function frame(t, dtOverride, draw = true) {
   // side words over the held-up record let the cursor through to it at once (a press on the record never
   // lands on a button); those it still overlaps once the camera has framed it step aside
   const hold = held ? { l: (held.all[0] + 1) / 2 * innerWidth, r: (held.all[1] + 1) / 2 * innerWidth, t: (1 - held.all[3]) / 2 * innerHeight, b: (1 - held.all[2]) / 2 * innerHeight } : null;
+  // while paint covers the whole picture (the intro's bars, a long trip's wipe) the crate's sharp lettering stands aside
+  menu.setCovered?.((painter?.bars ?? 0) > 0 || (!pinnedPose && nav.wipe > 0.001 && nav.wipe < 1.999));
   menu.update(dt, cursorX01, !pinnedPose && nav.at !== AT_HOME, hold, focus.framed);
   if (!draw) return;
   updateLod(camera); // far squares of bricks and flagstones as plain boxes (kit.js)

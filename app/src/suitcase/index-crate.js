@@ -5,7 +5,7 @@
 // in front, so every name shows, read top to bottom from the back of the crate to the front.
 //   under the cursor  the card rises a little and its name turns terracotta
 //   the one you are at  terracotta card, paper lettering, standing a little proud
-//   at a rack  the crate sinks until only its top tabs peek up; it comes back up under the cursor
+//   at a rack  the crate sinks until only its top tab peeks up; it comes back up under the cursor
 // Restock and Settings are paper tags nailed to the crate's front rail (settings-panel.js leaves its keys out).
 //
 // Same interface as createMenu() (menu.js), so main.js can take either:
@@ -41,7 +41,7 @@ const YAW = -0.14;        // turned in toward the middle of the view
 const PITCH = 0.42;       // tipped toward the viewer, a little less than the case: the names are read face-on
 const WIDTH = { share: 0.25, min: 250, max: 380 };
 const TOP_LIMIT = 0.42;   // the crate's top stays below this share of the height, counted from the top
-const SINK = 0.66;        // at a rack: share of its height on screen it sinks by
+const SINK = { peek: 1.25 };   // at a rack: how much of the crate still shows, in tab heights (the top tab peeks up)
 const RATE = 9;
 
 const TEX_W = 768;        // tab lettering canvas width; height follows the tab's proportions
@@ -213,22 +213,31 @@ export function createIndexCrate({ renderer, overlay, onGo, onHome } = {}) {
     return card;
   }
 
-  // Letters the tab for the card's state. Redrawn only when what it shows changes.
-  function letter(card) {
-    if (!fontsOk) return;
-    const on = card.index === current;
-    const hot = card.hover || card.focus;
-    const ink = on ? COLORS.paper : hot ? COLORS.terracotta : COLORS.indigo;
-    const key = `${card.label}|${ink}|${FONT}`;
-    if (key === card.drawn) return;
-    card.drawn = key;
-    const { g } = card, W = g.canvas.width, H = g.canvas.height;
+  // ---- lettering ----
+  // The names are drawn twice over: into each tab's own texture (what the paint shows when the sharp layer stands
+  // aside) and, normally, onto a see-through canvas over the crate at the screen's own resolution (sharpLayer
+  // below), because the shop is drawn with fewer pixels than the screen and stretched, which blurs small words.
+  const inkOf = (x) => (x.id ? (x.hot ? COLORS.paper : x.hover || x.focus ? COLORS.terracotta : COLORS.indigo)
+    : x.index === current ? COLORS.paper : x.hover || x.focus ? COLORS.terracotta : COLORS.indigo);
+  const fits = new Map();   // the fitter measures every way to break a name: keep what it found per size
+  function fitted(text, base, maxW) {
+    const key = `${text}|${Math.round(base)}|${Math.round(maxW)}|${FONT}`;
+    let f = fits.get(key);
+    if (!f) {
+      if (fits.size > 400) fits.clear();
+      f = fit(text, base, maxW);
+      fits.set(key, f);
+    }
+    return f;
+  }
+  // A tab's name in the box (0, 0)-(W, H) of the current transform.
+  function paintTab(g, W, H, card) {
+    const ink = inkOf(card);
     // one size for every one-line name, so a short one ("Chill pop") does not shout over its neighbours;
     // longer names go to two lines first, then smaller (the fitter minds width only: height is capped here)
-    const fitted = fit(card.label, H * 0.62, W * 0.86);
-    const lines = fitted.lines;
-    const size = Math.min(fitted.size, (H * 0.88) / (lines.length * 0.98));
-    g.clearRect(0, 0, W, H);
+    const f = fitted(card.label, H * 0.62, W * 0.86);
+    const lines = f.lines;
+    const size = Math.min(f.size, (H * 0.88) / (lines.length * 0.98));
     g.fillStyle = ink;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -237,23 +246,13 @@ export function createIndexCrate({ renderer, overlay, onGo, onHome } = {}) {
     const y0 = mid - ((lines.length - 1) * lh) / 2;
     // Amatic is a thin hand: a stroke of the same ink under it gives it the weight of a marker on card
     g.strokeStyle = ink;
-    g.lineWidth = Math.max(1.5, size * 0.045);
+    g.lineWidth = Math.max(1, size * 0.045);
     g.lineJoin = 'round';
     lines.forEach((l, k) => { g.strokeText(l, W / 2, y0 + k * lh, W * 0.92); g.fillText(l, W / 2, y0 + k * lh, W * 0.92); });
-    card.tex.needsUpdate = true;
-    card.mat.color.set(on ? COLORS.terracotta : stock(card));
   }
-  const letterAll = () => { cards.forEach(letter); tags.forEach(letterTag); };
-
-  // Letters a tag: its icon and its word, right of the eyelet.
-  function letterTag(tag) {
-    if (!fontsOk) return;
-    const ink = tag.hot ? COLORS.paper : tag.hover || tag.focus ? COLORS.terracotta : COLORS.indigo;
-    const key = `${tag.text}|${ink}|${FONT}`;
-    if (key === tag.drawn) return;
-    tag.drawn = key;
-    const { g } = tag, W = g.canvas.width, H = g.canvas.height;
-    g.clearRect(0, 0, W, H);
+  // A tag's icon and word, right of its eyelet, in the box (0, 0)-(W, H).
+  function paintTag(g, W, H, tag) {
+    const ink = inkOf(tag);
     const x0 = (tag.eyeX + TAG.hole * 2.4) / TAG.w * W, right = W * 0.95;
     const ic = H * 0.52;
     g.save();
@@ -266,18 +265,93 @@ export function createIndexCrate({ renderer, overlay, onGo, onHome } = {}) {
     for (const d of iconPaths(tag.icon)) g.stroke(new Path2D(d));
     g.restore();
     const tx = x0 + ic + H * 0.12, maxW = right - tx;
-    const { size, lines } = fit(tag.text, H * 0.76, maxW);
+    const { size, lines } = fitted(tag.text, H * 0.76, maxW);
     const sz = Math.min(size, (H * 0.86) / lines.length);
     g.font = `${sz}px ${FONT}`;
     g.fillStyle = ink;
     g.strokeStyle = ink;
-    g.lineWidth = Math.max(1.2, sz * 0.04);
+    g.lineWidth = Math.max(1, sz * 0.04);
     g.textAlign = 'left';
     g.textBaseline = 'middle';
     const y0 = H * 0.54 - ((lines.length - 1) * sz) / 2;
     lines.forEach((l, k) => { g.strokeText(l, tx, y0 + k * sz, maxW); g.fillText(l, tx, y0 + k * sz, maxW); });
+  }
+
+  // Letters the tab's texture for the card's state (and colours the card). Redrawn only when it changes.
+  function letter(card) {
+    if (!fontsOk) return;
+    const key = `${card.label}|${inkOf(card)}|${FONT}`;
+    if (key === card.drawn) return;
+    card.drawn = key;
+    const { g } = card, W = g.canvas.width, H = g.canvas.height;
+    g.clearRect(0, 0, W, H);
+    paintTab(g, W, H, card);
+    card.tex.needsUpdate = true;
+    card.mat.color.set(card.index === current ? COLORS.terracotta : stock(card));
+  }
+  const letterAll = () => { cards.forEach(letter); tags.forEach(letterTag); };
+  function letterTag(tag) {
+    if (!fontsOk) return;
+    const key = `${tag.text}|${inkOf(tag)}|${FONT}`;
+    if (key === tag.drawn) return;
+    tag.drawn = key;
+    const { g } = tag, W = g.canvas.width, H = g.canvas.height;
+    g.clearRect(0, 0, W, H);
+    paintTag(g, W, H, tag);
     tag.tex.needsUpdate = true;
     tag.mat.color.set(tag.hot ? COLORS.terracotta : COLORS.paper);
+  }
+
+  // ---- the sharp layer: every name again, at the screen's resolution, laid over its tab ----
+  const sharp = document.createElement('canvas');
+  sharp.setAttribute('aria-hidden', 'true');
+  sharp.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:var(--sienna-z-chrome);display:none;';
+  document.body.appendChild(sharp);
+  const sg = sharp.getContext('2d');
+  let sharpBox = null, sharpSig = '', sharpOn = false, covered = false;
+  const _c = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  // the plane's top-left, top-right and bottom-left corners in CSS px
+  function quad(mesh, w, h, W, H) {
+    const out = [];
+    for (const [i, x, y] of [[0, -w / 2, h / 2], [1, w / 2, h / 2], [2, -w / 2, -h / 2]]) {
+      const v = _c[i].set(x, y, 0).applyMatrix4(mesh.matrixWorld).project(ocam);
+      out.push((v.x + 1) / 2 * W, (1 - v.y) / 2 * H);
+    }
+    return out;
+  }
+  function setSharp(on) {
+    if (on === sharpOn) return;
+    sharpOn = on;
+    sharp.style.display = on ? '' : 'none';
+    // the 3D lettering shows only while the sharp layer stands aside
+    for (const c of cards) c.letter.visible = !on;
+    for (const t of tags) t.face.visible = !on;
+    sharpSig = '';
+  }
+  function sharpLayer() {
+    const W = renderer.domElement.clientWidth || innerWidth, H = renderer.domElement.clientHeight || innerHeight;
+    const on = fontsOk && !covered && place.visible && !!sharpBox && (shown || sunk < 0.999);
+    setSharp(on);
+    if (!on) return;
+    place.updateWorldMatrix(true, true);
+    ocam.updateMatrixWorld();
+    const items = [...cards].reverse().map((c) => [c, quad(c.letter, TAB.w, TAB.h, W, H)])
+      .concat(tags.map((t) => [t, quad(t.face, TAG.w, TAG.h, W, H)]));
+    const dpr = Math.min(3, devicePixelRatio || 1);
+    const sig = `${dpr}|${FONT}|${items.map(([x, q]) => `${x.label ?? x.text}${x.text ?? ''}${inkOf(x)}${q.map((n) => Math.round(n * 4)).join(',')}`).join(';')}`;
+    if (sig === sharpSig) return;
+    sharpSig = sig;
+    const bw = Math.round((sharpBox.right - sharpBox.left) * dpr), bh = Math.round((sharpBox.bottom - sharpBox.top) * dpr);
+    if (sharp.width !== bw || sharp.height !== bh) { sharp.width = bw; sharp.height = bh; } else sg.clearRect(0, 0, bw, bh);
+    for (const [x, q] of items) {
+      const ux = (q[2] - q[0]) * dpr, uy = (q[3] - q[1]) * dpr, vx = (q[4] - q[0]) * dpr, vy = (q[5] - q[1]) * dpr;
+      const Lw = Math.hypot(ux, uy), Lh = Math.hypot(vx, vy);
+      if (Lw < 4 || Lh < 4) continue;
+      // local units are device pixels along the tab's own edges, so the words are drawn 1:1 with the screen
+      sg.setTransform(ux / Lw, uy / Lw, vx / Lh, vy / Lh, (q[0] - sharpBox.left) * dpr, (q[1] - sharpBox.top) * dpr);
+      if (x.id) paintTag(sg, Lw, Lh, x); else paintTab(sg, Lw, Lh, x);
+    }
+    sg.setTransform(1, 0, 0, 1, 0, 0);
   }
 
   function disposeCards() {
@@ -371,9 +445,29 @@ export function createIndexCrate({ renderer, overlay, onGo, onHome } = {}) {
     place.position.x += (r.x1 - b.x1) * perNdc * ocam.aspect;
     b = ndcBounds(pts, place, ocam);
     baseY = 0;
-    // sink in the body's own frame: the crate is tipped, so go straight down its upright
-    sinkWorld = ((b.y1 - b.y0) * SINK * perNdc) / Math.cos(PITCH);
     rect = { left: ((b.x0 + 1) / 2) * W, right: ((b.x1 + 1) / 2) * W, top: ((1 - b.y1) / 2) * H, bottom: ((1 - b.y0) / 2) * H };
+    // At a rack it sinks until only the top tab peeks over the window's bottom edge (SINK.peek tab heights).
+    // Sinking runs straight down the crate's own upright, which is tipped toward the viewer.
+    const tall = (cards.length ? cards[cards.length - 1].top : FH) + TAB.h + 0.1;
+    const peekPx = TAB.h * SINK.peek * (rect.bottom - rect.top) / tall;
+    const downPx = Math.max(0, H - peekPx - rect.top);
+    // going down the tipped upright also goes away from the camera, so it moves less on screen than it travels:
+    // start from the flat estimate and correct it against where the crate's top actually lands (a few steps)
+    const topPt = [new THREE.Vector3(0, tall, -CD / 2)];
+    const topAt = (d) => { body.position.y = -d; return ((1 - ndcBounds(topPt, body, ocam).y1) / 2) * H; };
+    const top0 = topAt(0);
+    sinkWorld = ((2 * downPx) / H * perNdc) / Math.cos(PITCH);
+    for (let i = 0; i < 4 && downPx > 0; i++) {
+      const moved = topAt(sinkWorld) - top0;
+      if (moved <= 0) break;
+      sinkWorld *= downPx / moved;
+    }
+    body.position.y = 0;
+    // the sharp layer covers the crate, its tags and room for a card to rise, down to the window's bottom
+    sharpBox = { left: Math.max(0, rect.left - 40), top: Math.max(0, rect.top - 40), right: Math.min(W, rect.right + 40), bottom: H };
+    Object.assign(sharp.style, { left: `${sharpBox.left}px`, top: `${sharpBox.top}px`,
+      width: `${sharpBox.right - sharpBox.left}px`, height: `${sharpBox.bottom - sharpBox.top}px` });
+    sharpSig = '';
     aspect = ocam.aspect; fov = ocam.fov; viewW = W; viewH = H;
     onLayout?.();
   }
@@ -426,7 +520,7 @@ export function createIndexCrate({ renderer, overlay, onGo, onHome } = {}) {
   let moving = false;
   const fontReady = (document.fonts?.load(`64px ${FONT}`) ?? Promise.resolve()).catch(() => {});
   fontReady.then(() => { fontsOk = true; letterAll(); });
-  onLettering(nav, () => { for (const c of cards) c.drawn = ''; letterAll(); });
+  onLettering(nav, () => { for (const c of cards) c.drawn = ''; for (const t of tags) t.drawn = ''; fits.clear(); sharpSig = ''; letterAll(); });
 
   function update(dt, cursor01, recede, hold = null, aside = false) {
     x01 = cursor01;
@@ -476,6 +570,7 @@ export function createIndexCrate({ renderer, overlay, onGo, onHome } = {}) {
     }
     lean.rotation.set(-tiltY * 0.03, tiltX * 0.06, 0);
     moving = any;
+    sharpLayer();
   }
 
   return {
@@ -501,6 +596,9 @@ export function createIndexCrate({ renderer, overlay, onGo, onHome } = {}) {
     // the tags: what pressing one does (id: 'restock' | 'settings'), and Restock's progress
     set onTag(fn) { onTag = fn; },
     set onLayout(fn) { onLayout = fn; },
+    // true while something is painted over the whole picture (the intro's bars, a long trip's wipe): the sharp
+    // lettering stands aside and the tabs show their painted lettering, which goes under the paint with the rest
+    setCovered(on) { covered = !!on; },
     setTag(id, { label, hot = false } = {}) {
       const t = tags.find((x) => x.id === id);
       if (!t) return;

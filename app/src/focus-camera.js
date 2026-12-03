@@ -9,6 +9,8 @@
 // Only the cursor changes what is hovered: whenever the camera starts a swing (toward a record, or back
 // when you leave the records), the hover is frozen until the cursor actually moves. Otherwise the swing
 // moves a neighbouring record under a still cursor, the camera swings to that one, and so on.
+// And on the line between two records the one the camera is on keeps it until the cursor is clearly on the
+// other (FOCUS.sticky px clear of it: stickyPick), so a cursor resting between them leaves the camera still.
 // The pivot is taken once per record (where it sits when the swing starts), not chased every frame.
 // Zoom: the camera moves in toward the hovered record along the line to it (so the record stays under
 // the cursor and just grows, its words readable), to about zoomTo metres from it, but never more than
@@ -33,10 +35,10 @@
 //     isPinned(): a ?cam pose holds the camera;  hoverForced(): ?hover / setHover holds a record up
 import * as THREE from 'three';
 import { AT_HOME } from './nav.js';
-import { focusHover, framedAtRest, hoverPanBounds, lockHover, zoomCutNeeded } from './racks/hover.js';
+import { focusHover, framedAtRest, hoverPanBounds, hoverRing, lockHover, stickyPick, zoomCutNeeded } from './racks/hover.js';
 
 export function createFocusCamera({ camera, rig, tilt, nav, racks, pointerPx, blockers, isPinned, hoverForced }) {
-  const FOCUS = { dwell: 0.03, share: 0.35, maxYaw: 0.14, maxPitch: 0.09, omega: 11, rate: 6, settle: 2, release: 0.35, unfreezePx: 4,
+  const FOCUS = { sticky: 10, dwell: 0.03, share: 0.35, maxYaw: 0.14, maxPitch: 0.09, omega: 11, rate: 6, settle: 2, release: 0.35, unfreezePx: 4,
     zoomTo: 1.6, zoomMax: 0.5, zoomRate: 4,
     edge: 18, floor: -0.82, pad: 10, keep: 10, panRate: 5, cutRate: 2.5, restPx: 1.5, restZoom: 0.004, restSwing: 0.002 };
   const focus = { yaw: 0, pitch: 0, tyaw: 0, tpitch: 0, vyaw: 0, vpitch: 0, key: -1, aimed: -1, rack: -1, on: 0, off: 0, freeze: null, px: -1, py: -1, still: 0,
@@ -46,6 +48,8 @@ export function createFocusCamera({ camera, rig, tilt, nav, racks, pointerPx, bl
     // as a rotation about the pivot, so the pivot stays put on screen even when it changes mid-swing
     offP: new THREE.Vector3(), offQ: new THREE.Quaternion() };
   const _fp = new THREE.Vector3();
+  const _pp = new THREE.Vector2();
+  const RING = hoverRing(FOCUS.sticky);
   const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
   const orbitQ = (yaw, pitch, out) => out.setFromEuler(_e.set(pitch, yaw, 0));
   // exact critically damped spring step toward target (stable at any frame time); returns [x, v]
@@ -71,7 +75,13 @@ export function createFocusCamera({ camera, rig, tilt, nav, racks, pointerPx, bl
     const hov = focusHover(focus, live, pointerPx, FOCUS.unfreezePx, () => {
       // Hit-test before this frame's focus motion; the rack uses the same hit for its lift.
       updateRackCamera();
-      hit = rack.pickHover(live, camera, rackPickCamera());
+      // the record the camera is on keeps it while the cursor is within FOCUS.sticky px of it (stickyPick)
+      const pc = rackPickCamera();
+      hit = stickyPick(focus.aimed, (dx, dy) => {
+        if (!dx && !dy) return rack.pickHover(live, camera, pc);
+        _pp.set(live.x + (2 * dx) / innerWidth, live.y - (2 * dy) / innerHeight);
+        return rack.pickHover(_pp, camera, pc);
+      }, RING);
       return hit < 1000 ? hit : -1;
     });
     // a couple of frames on a record is enough (brushing past one for a single frame does not count)

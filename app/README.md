@@ -55,8 +55,12 @@ suitcase's overlay scene (camera space, depth cleared, painted like the case, li
 two corners balance. Every shelf is a die-cut divider card in it, HOME at the front; the tabs take turns
 left and right and each card stands a step taller than the one in front, so every name shows (read top to
 bottom, back to front). Under the cursor a card rises and its name turns terracotta; the one you are at is a
-terracotta card. At a rack the crate sinks until only the top tabs peek up and rises again when the cursor
-nears the corner, and it gets out of the way of a held-up record. Restock and Settings are paper tags nailed
+terracotta card. At a rack the crate sinks at once until only the top tab peeks over the bottom edge, rises
+again when the cursor nears the corner, and drops out of sight for a held-up record that needs the room. The
+names are painted into the tabs' textures, but the shop is drawn with fewer pixels than the screen, so they
+show on a see-through canvas over the crate at the screen's own resolution, bent onto each tab like the
+record name tags (`tagsharp.js`); the painted names come back only while paint covers the whole picture
+(the intro's bars, a long trip's wipe: `menu.setCovered`). Restock and Settings are paper tags nailed
 to its front rail that swing under the cursor (`createSettingsPanel({ keys: false })` leaves its keys out and
 reports Restock's progress through `onRestockState`). Keyboard and screen readers get real buttons, out of
 sight, that lift their card when focused. It has the same interface as `createMenu()`; `main.js` picks one.
@@ -226,7 +230,9 @@ shop talks to it only through `window.sienna` (`electron/preload.cjs`).
   fanned like a hand of cards, so each is a big target. At any rack, resting the cursor on a record
   turns the camera part of the way toward it (`createFocusCamera` in `src/focus-camera.js`, with the hover lock in
   `src/racks/hover.js`: `lockHover` freezes the hovered record to the cursor's spot and `focusHover`
-  picks the record under it). The lock shares the rack's lift pick each frame and releases the moment
+  picks the record under it). On the line between two records the one the camera is on keeps it until the
+cursor is 10 px clear of it (`stickyPick`), so a hand resting between them does not swing the camera from one
+to the other and back. The lock shares the rack's lift pick each frame and releases the moment
   the pointer leaves the window or moves off the record, so a sleeve always settles back into its
   slot. Records are picked by where
   they rest, so a lifted record never blocks its neighbours; if the cursor is on none of those, the

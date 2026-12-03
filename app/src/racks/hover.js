@@ -8,6 +8,22 @@ export function focusHover(focus, pointer, px, unfreezePx, pick) {
   return pointer ? (focus.freeze?.key ?? pick()) : -1;
 }
 
+// Hysteresis between records. Every record the cursor lands on swings the camera, and the swing moves the
+// records under the cursor; on the line between two of them that hands the hover back and forth, and the camera
+// stutters between them. So the record the camera is on (`current`) keeps it while it is still anywhere within
+// `ring` (px offsets round the cursor): another record takes over only once the cursor is clearly on that one
+// alone. pick(dx, dy) -> what is under the cursor moved by (dx, dy) px; picks >= 1000 (rack controls) and a
+// cursor with no record round it at all pass straight through.
+export function stickyPick(current, pick, ring) {
+  const at = pick(0, 0);
+  if (current < 0 || at === current || at >= 1000) return at;
+  for (const [dx, dy] of ring) if (pick(dx, dy) === current) return current;
+  return at;
+}
+
+// eight points round the cursor, r px out
+export const hoverRing = (r) => Array.from({ length: 8 }, (_, i) => [Math.round(r * Math.cos(i * Math.PI / 4)), Math.round(r * Math.sin(i * Math.PI / 4))]);
+
 export function hoverPanBounds({ rec: [left, right, bottom, top], anchor }, keepX, keepY) {
   const ix = Math.min(keepX, 0.45 * (right - left)), iy = Math.min(keepY, 0.45 * (top - bottom));
   return [[anchor.x - right + ix, anchor.x - left - ix], [anchor.y - top + iy, anchor.y - bottom - iy]];
