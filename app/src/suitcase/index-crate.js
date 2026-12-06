@@ -3,7 +3,7 @@
 // the way the case does, instead of keys floating over it. In it stand die-cut divider cards, one per shelf
 // and HOME at the front. Their tabs take turns left and right and each card stands a step taller than the one
 // in front, so every name shows, read top to bottom from the back of the crate to the front.
-//   under the cursor  the card rises a little and its name turns terracotta
+//   under the cursor  the card rises a little and flips to dark espresso with paper lettering
 //   the one you are at  terracotta card, paper lettering, standing a little proud
 //   at a rack  the crate sinks until only its top tab peeks up; it comes back up under the cursor
 // Restock and Settings are paper tags nailed to the crate's front rail.
@@ -20,6 +20,7 @@ import * as THREE from 'three';
 import { painted, brushUV } from './model.js';
 import { strokesTexture } from './paint.js';
 import { fitObject, ndcBounds } from './fit.js';
+import { createCrateWake } from './crate-wake.js';
 import { crispText } from '../materials.js';
 import { makeFitter } from '../ui/fit-words.js';
 import { COLORS } from '../ui/tokens.js';
@@ -47,13 +48,17 @@ const SINK = { peek: 1.25 };   // at a rack: how much of the crate still shows, 
 const RATE = 9;
 
 const TEX_W = 768;        // tab lettering canvas width; height follows the tab's proportions
-// divider card stock, lighter than the crate; the two lanes alternate shades so each tab stands clear of the card behind it
-const MANILA = ['#ead6a8', '#d9bd88'];
+// divider card stock, lighter warm manila than the crate; the two lanes alternate shades so each tab stands
+// clear of the card behind it. Resting text is warm dark espresso; hover flips the card/tag to dark espresso
+// with paper lettering so every state stays high-contrast and easy on the eyes.
+const MANILA = ['#f3e6cc', '#e7d5b3'];
+const INK = '#241b16';
+const HOVER_STOCK = '#382921';
 const stock = (card) => MANILA[card.lane < 0 ? 0 : 1];
 
 // ---- paper tags tied to the crate's front rail (Restock, Settings) ----
 // Each hangs from a brass nail by the eyelet at its left end and rests against the front boards, a little askew.
-// Under the cursor it swings (a damped pendulum about the nail) and its word turns terracotta.
+// Under the cursor it swings (a damped pendulum about the nail) and flips to dark espresso with paper lettering.
 const TAGS = [
   { id: 'restock', label: 'Restock', icon: 'restock', describe: 'Refresh shelves from YouTube Music', x: -1.74, droop: -0.06 },
   { id: 'settings', label: 'Settings', icon: 'settings', x: 0.06, droop: 0.045 },
@@ -126,6 +131,7 @@ export function createIndexCrate({ renderer, overlay, onGo, onHome } = {}) {
     p.holes.push(eye);
     return p;
   }
+  const hitMat = new THREE.MeshBasicMaterial({ visible: false });
   const tags = TAGS.map((def) => {
     const eyeX = TAG.clip + TAG.hole * 1.6;
     const pivot = new THREE.Group();              // the nail: the tag swings about it
@@ -151,9 +157,18 @@ export function createIndexCrate({ renderer, overlay, onGo, onHome } = {}) {
     face.position.set(TAG.w / 2 - eyeX, 0, TAG.t + 0.005);
     pivot.add(face);
     body.add(pivot);
-    const tag = { ...def, pivot, mesh, face, mat, tex, g: c.getContext('2d'), eyeX, text: def.label, hot: false, hover: false, focus: false, angle: 0, vel: 0, drawn: '' };
+    // static hit plane at the tag's resting angle so the pendulum swing never moves the tag out from under the cursor
+    const hitGroup = new THREE.Group();
+    hitGroup.position.copy(pivot.position);
+    hitGroup.rotation.z = def.droop;
+    const hitMesh = new THREE.Mesh(new THREE.PlaneGeometry(TAG.w, TAG.h), hitMat);
+    hitMesh.position.set(TAG.w / 2 - eyeX, 0, TAG.t + 0.006);
+    hitGroup.add(hitMesh);
+    body.add(hitGroup);
+    const tag = { ...def, pivot, mesh, face, hitMesh, mat, tex, g: c.getContext('2d'), eyeX, text: def.label, hot: false, hover: false, focus: false, angle: 0, vel: 0, drawn: '' };
     mesh.userData.tag = tag;
     face.userData.tag = tag;
+    hitMesh.userData.tag = tag;
     return tag;
   });
 
@@ -219,8 +234,10 @@ export function createIndexCrate({ renderer, overlay, onGo, onHome } = {}) {
   // The names are drawn twice over: into each tab's own texture (what the paint shows when the sharp layer stands
   // aside) and, normally, onto a see-through canvas over the crate at the screen's own resolution (sharpLayer
   // below), because the shop is drawn with fewer pixels than the screen and stretched, which blurs small words.
-  const inkOf = (x) => (x.id ? (x.hot ? COLORS.paper : x.hover || x.focus ? COLORS.terracotta : COLORS.indigo)
-    : x.index === current ? COLORS.paper : x.hover || x.focus ? COLORS.terracotta : COLORS.indigo);
+  const isHot = (x) => (x.id ? x.hot : x.index === current);
+  const isLit = (x) => x.hover || x.focus;
+  const inkOf = (x) => (isHot(x) || isLit(x) ? COLORS.paper : INK);
+  const fillOf = (x) => (isHot(x) ? COLORS.terracotta : isLit(x) ? HOVER_STOCK : x.id ? COLORS.paper : stock(x));
   const fits = new Map();   // the fitter measures every way to break a name: keep what it found per size
   function fitted(text, base, maxW) {
     const key = `${text}|${Math.round(base)}|${Math.round(maxW)}|${FONT}`;
@@ -281,6 +298,7 @@ export function createIndexCrate({ renderer, overlay, onGo, onHome } = {}) {
 
   // Letters the tab's texture for the card's state (and colours the card). Redrawn only when it changes.
   function letter(card) {
+    card.mat.color.set(fillOf(card));
     if (!fontsOk) return;
     const key = `${card.label}|${inkOf(card)}|${FONT}`;
     if (key === card.drawn) return;
@@ -289,10 +307,10 @@ export function createIndexCrate({ renderer, overlay, onGo, onHome } = {}) {
     g.clearRect(0, 0, W, H);
     paintTab(g, W, H, card);
     card.tex.needsUpdate = true;
-    card.mat.color.set(card.index === current ? COLORS.terracotta : stock(card));
   }
   const letterAll = () => { cards.forEach(letter); tags.forEach(letterTag); };
   function letterTag(tag) {
+    tag.mat.color.set(fillOf(tag));
     if (!fontsOk) return;
     const key = `${tag.text}|${inkOf(tag)}|${FONT}`;
     if (key === tag.drawn) return;
@@ -301,7 +319,6 @@ export function createIndexCrate({ renderer, overlay, onGo, onHome } = {}) {
     g.clearRect(0, 0, W, H);
     paintTag(g, W, H, tag);
     tag.tex.needsUpdate = true;
-    tag.mat.color.set(tag.hot ? COLORS.terracotta : COLORS.paper);
   }
 
   // ---- the sharp layer: every name again, at the screen's resolution, laid over its tab ----
@@ -428,7 +445,8 @@ export function createIndexCrate({ renderer, overlay, onGo, onHome } = {}) {
 
   // ---- layout: fitted into the bottom-right corner ----
   let aspect = 0, fov = 0, viewW = 0, viewH = 0, baseY = 0, sinkWorld = 0, perNdc = 1;
-  let rect = null;    // where it stands on screen, CSS px (unsunk)
+  let rect = null;      // where it stands on screen, CSS px (unsunk)
+  let sunkRect = null;  // where it stands on screen when sunk at a rack, CSS px
   const fitPoints = () => {
     const tall = (cards.length ? cards[cards.length - 1].top : FH) + TAB.h + 0.1;
     const pts = [];
@@ -437,6 +455,7 @@ export function createIndexCrate({ renderer, overlay, onGo, onHome } = {}) {
   };
   function layout() {
     const W = renderer.domElement.clientWidth || innerWidth, H = renderer.domElement.clientHeight || innerHeight;
+    const prevY = body.position.y;
     const margin = 0.055 * H + 4;
     const wpx = Math.min(WIDTH.max, Math.max(WIDTH.min, WIDTH.share * W));
     const hpx = Math.max(140, (1 - TOP_LIMIT) * H - margin);
@@ -467,7 +486,10 @@ export function createIndexCrate({ renderer, overlay, onGo, onHome } = {}) {
       if (moved <= 0) break;
       sinkWorld *= downPx / moved;
     }
-    body.position.y = 0;
+    body.position.y = -sinkWorld;
+    const sb = ndcBounds(pts, body, ocam);
+    sunkRect = { left: ((sb.x0 + 1) / 2) * W, right: ((sb.x1 + 1) / 2) * W, top: ((1 - sb.y1) / 2) * H, bottom: ((1 - sb.y0) / 2) * H };
+    body.position.y = prevY;
     // the sharp layer covers the crate, its tags and room for a card to rise, down to the window's bottom
     sharpBox = { left: Math.max(0, rect.left - 40), top: Math.max(0, rect.top - 40), right: Math.min(W, rect.right + 40), bottom: H };
     Object.assign(sharp.style, { left: `${sharpBox.left}px`, top: `${sharpBox.top}px`,
@@ -480,28 +502,32 @@ export function createIndexCrate({ renderer, overlay, onGo, onHome } = {}) {
   // ---- pointer: capture phase on the window, like the case, so a press on a card never reaches the racks ----
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
-  let pointer = null, onCanvas = false, pressed = null, swallow = false;
+  let pointer = null, pointerPx = null, onCanvas = false, pressed = null, swallow = false;
   let over = false;
-  const toNdc = (e) => {
+  const setPointer = (e) => {
     const r = renderer.domElement.getBoundingClientRect();
-    return ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1));
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    pointerPx = { x, y };
+    pointer = ndc.set((x / r.width) * 2 - 1, -(y / r.height) * 2 + 1).clone();
   };
-  // what is under the pointer: { card } on a card, { card: null } on the crate's wood, null off it
+  // what is under the pointer: { card } on a card, { tag } on a tag, { card: null, tag: null } on the crate's wood, null off it
   function hit() {
     if (!shown || !pointer || !onCanvas || clear > 0.5) return null;
+    place.updateWorldMatrix(true, true);
+    ocam.updateMatrixWorld();
     ray.setFromCamera(pointer, ocam);
-    const targets = [...crateParts, ...cards.map((c) => c.mesh), ...tags.map((t) => t.pivot)];
+    const targets = [...crateParts, ...cards.map((c) => c.mesh), ...tags.map((t) => t.hitMesh)];
     const h = ray.intersectObjects(targets, true)[0];
     if (!h) return null;
     return { card: h.object.userData.card ?? null, tag: h.object.userData.tag ?? null };
   }
   addEventListener('pointermove', (e) => {
     onCanvas = e.target === renderer.domElement;
-    pointer = toNdc(e).clone();
+    setPointer(e);
   }, true);
   addEventListener('pointerdown', (e) => {
     onCanvas = e.target === renderer.domElement;
-    pointer = toNdc(e).clone();
+    setPointer(e);
     swallow = false;
     const h = hit();
     if (!h) { pressed = null; return; }
@@ -511,30 +537,42 @@ export function createIndexCrate({ renderer, overlay, onGo, onHome } = {}) {
   }, true);
   addEventListener('pointerup', (e) => {
     if (!pressed) return;
-    pointer = toNdc(e).clone();
+    setPointer(e);
     const h = hit();
     if (pressed === h?.card && h.card) go(h.card);
     else if (pressed === h?.tag && h.tag) pressTag(h.tag);
     pressed = null;
   }, true);
   addEventListener('click', (e) => { if (swallow) { swallow = false; e.stopPropagation(); } }, true);
-  document.addEventListener('pointerleave', () => { pointer = null; onCanvas = false; });
+  document.addEventListener('pointerleave', () => { pointer = null; pointerPx = null; onCanvas = false; });
 
   // ---- state ----
-  let shown = false, sunk = 1, clear = 0, tiltX = 0, tiltY = 0, receded = false, x01 = null;
+  let shown = false, sunk = 1, clear = 0, tiltX = 0, tiltY = 0, receded = false;
   let moving = false;
+  const wake = createCrateWake();
   const fontReady = (document.fonts?.load(`64px ${FONT}`) ?? Promise.resolve()).catch(() => {});
   fontReady.then(() => { fontsOk = true; letterAll(); });
   onLettering(nav, () => { for (const c of cards) c.drawn = ''; for (const t of tags) t.drawn = ''; fits.clear(); sharpSig = ''; letterAll(); });
 
-  function update(dt, cursor01, recede, hold = null, aside = false) {
-    x01 = cursor01;
+  function update(dt, _cursor01, recede, hold = null, aside = false) {
     receded = recede;
     const W = renderer.domElement.clientWidth || innerWidth, H = renderer.domElement.clientHeight || innerHeight;
     if (ocam.aspect !== aspect || ocam.fov !== fov || W !== viewW || H !== viewH) layout();
     const h = hit();
-    over = !!h;
-    const thing = h?.card ?? h?.tag ?? null;
+    // a held-up record over the crate: it gets out of the way entirely while the camera frames it
+    const overlaps = !!hold && !!rect && rect.left < hold.r && rect.right > hold.l && rect.top < hold.b && rect.bottom > hold.t;
+    const k = 1 - Math.exp(-RATE * Math.min(dt, 0.2));
+    const prevClear = clear;
+    clear += ((overlaps && aside ? 1 : 0) - clear) * k;
+    const focused = cards.some((c) => c.focus) || tags.some((t) => t.focus);
+    const wakeState = wake.update(dt, {
+      shown, receded, focused, onCanvas, pointerPx, hitCrate: !!h,
+      risenBox: rect, sunkBox: sunkRect, viewport: { width: W, height: H }, clear: clear > 0.5,
+    });
+    // while risen, keep racks behind die-cut notches from picking through the crate's footprint
+    over = !!h || (shown && wakeState.awake && sunk < 0.5 && clear <= 0.5 && wakeState.inRisenBox);
+    // wait until the crate is nearly risen before highlighting tabs or kicking tags as they glide past the cursor
+    const thing = sunk < 0.15 ? (h?.card ?? h?.tag ?? null) : null;
     if (thing !== hovered) {
       const draw = (t) => (t.id ? letterTag(t) : letter(t));
       if (hovered) { hovered.hover = false; draw(hovered); }
@@ -542,13 +580,7 @@ export function createIndexCrate({ renderer, overlay, onGo, onHome } = {}) {
       if (thing) { thing.hover = true; draw(thing); if (thing.id) thing.vel += SWING.kick; }
       if (onCanvas) renderer.domElement.style.cursor = thing ? 'pointer' : '';
     }
-    // a held-up record over the crate: it gets out of the way entirely while the camera frames it
-    const overlaps = !!hold && !!rect && rect.left < hold.r && rect.right > hold.l && rect.top < hold.b && rect.bottom > hold.t;
-    const k = 1 - Math.exp(-RATE * Math.min(dt, 0.2));
-    clear += ((overlaps && aside ? 1 : 0) - clear) * k;
-    // at a rack: down, unless the cursor is on it or near the bottom-right corner, or a key is on a card
-    const near = over || (x01 != null && x01 > 0.8 && pointer && pointer.y < 0) || cards.some((c) => c.focus) || tags.some((t) => t.focus);
-    const target = !shown ? 1 : receded && !near ? 1 : 0;
+    const target = wakeState.target;
     const prevSunk = sunk;
     sunk += (target - sunk) * k;
     if (Math.abs(target - sunk) < 1e-3) sunk = target;
@@ -557,7 +589,7 @@ export function createIndexCrate({ renderer, overlay, onGo, onHome } = {}) {
     body.position.y = baseY - down;
     place.visible = shown || sunk < 0.999;
     // each card: up a little under the cursor or the keyboard, the one you are at a little proud
-    let any = Math.abs(prevSunk - sunk) > 1e-4;
+    let any = Math.abs(prevSunk - sunk) > 1e-4 || Math.abs(prevClear - clear) > 1e-4;
     for (const c of cards) {
       const want = (c.hover || c.focus ? RISE.hover : 0) + (c.index === current ? RISE.current : 0);
       const ny = c.y + (want - c.y) * (1 - Math.exp(-14 * Math.min(dt, 0.2)));
