@@ -559,3 +559,84 @@ test('tuck: hovering the visible caption or crossing the gap from the case keeps
     caseRect,
   }), false);
 });
+
+// ---- index crate wake / sink hysteresis ----
+test('crate-wake: waking on the peeking left tab stays awake after the crate rises off the cursor', async () => {
+  const { createCrateWake } = await load('suitcase/crate-wake');
+  const wake = createCrateWake({ sinkDelay: 0.28 });
+  const viewport = { width: 1280, height: 720 };
+  const risenBox = { left: 916, top: 302, right: 1236, bottom: 676 };
+  const sunkBox = { left: 930, top: 650, right: 1228, bottom: 1020 };
+  const base = { shown: true, receded: true, focused: false, onCanvas: true, risenBox, sunkBox, viewport, clear: false };
+
+  // Pointer sits on the left-lane peeking tab near the bottom margin (x01 < 0.8, y > risenBox.bottom)
+  const peekPt = { x: 960, y: 695 };
+  let res = wake.update(1 / 60, { ...base, pointerPx: peekPt, hitCrate: true });
+  assert.strictEqual(res.awake, true);
+  assert.strictEqual(res.target, 0);
+
+  // Crate rises above y=676 so the ray no longer hits it; must stay awake without jittering
+  for (let i = 0; i < 60; i++) {
+    res = wake.update(1 / 60, { ...base, pointerPx: peekPt, hitCrate: false });
+    assert.strictEqual(res.awake, true);
+    assert.strictEqual(res.target, 0);
+  }
+});
+
+test('crate-wake: crossing die-cut notches on the left/top of the risen crate never triggers a sink', async () => {
+  const { createCrateWake } = await load('suitcase/crate-wake');
+  const wake = createCrateWake({ sinkDelay: 0.28 });
+  const viewport = { width: 1280, height: 720 };
+  const risenBox = { left: 916, top: 302, right: 1236, bottom: 676 };
+  const sunkBox = { left: 930, top: 650, right: 1228, bottom: 1020 };
+  const base = { shown: true, receded: true, focused: false, onCanvas: true, risenBox, sunkBox, viewport, clear: false };
+
+  // Wake via the bottom-right corner
+  assert.strictEqual(wake.update(1 / 60, { ...base, pointerPx: { x: 1190, y: 648 }, hitCrate: false }).awake, true);
+
+  // Move across left-lane notch (x01 < 0.8), top tab (pointer.y > 0), and 16px outside left edge — all stay awake
+  for (const pt of [{ x: 922, y: 520 }, { x: 950, y: 310 }, { x: 900, y: 450 }]) {
+    for (let i = 0; i < 30; i++) {
+      const res = wake.update(1 / 60, { ...base, pointerPx: pt, hitCrate: false });
+      assert.strictEqual(res.awake, true, `dropped at (${pt.x}, ${pt.y})`);
+    }
+  }
+  assert.strictEqual(wake.update(1 / 60, { ...base, pointerPx: { x: 950, y: 350 }, hitCrate: false }).inRisenBox, true);
+});
+
+test('crate-wake: leaving the crate sinks cleanly after the grace delay and never wakes from rack space', async () => {
+  const { createCrateWake } = await load('suitcase/crate-wake');
+  const wake = createCrateWake({ sinkDelay: 0.28 });
+  const viewport = { width: 1280, height: 720 };
+  const risenBox = { left: 916, top: 302, right: 1236, bottom: 676 };
+  const sunkBox = { left: 930, top: 650, right: 1228, bottom: 1020 };
+  const base = { shown: true, receded: true, focused: false, onCanvas: true, risenBox, sunkBox, viewport, clear: false };
+
+  // Hovering rack space above the peeking strip while sunk never wakes the crate
+  assert.strictEqual(wake.update(1 / 60, { ...base, pointerPx: { x: 1000, y: 500 }, hitCrate: false }).awake, false);
+
+  // Wake it, then leave well to the left
+  assert.strictEqual(wake.update(1 / 60, { ...base, pointerPx: { x: 1190, y: 660 }, hitCrate: false }).awake, true);
+  // Brief brush outside (< sinkDelay) keeps it awake
+  assert.strictEqual(wake.update(0.1, { ...base, pointerPx: { x: 800, y: 500 }, hitCrate: false }).awake, true);
+  assert.strictEqual(wake.update(0.1, { ...base, pointerPx: { x: 800, y: 500 }, hitCrate: false }).awake, true);
+  // Past sinkDelay it sinks cleanly and stays sunk
+  assert.strictEqual(wake.update(0.1, { ...base, pointerPx: { x: 800, y: 500 }, hitCrate: false }).awake, false);
+  assert.strictEqual(wake.update(0.1, { ...base, pointerPx: { x: 800, y: 500 }, hitCrate: false }).target, 1);
+});
+
+test('crate-wake: stays awake at home, yields to a held record, and respects keyboard focus', async () => {
+  const { createCrateWake } = await load('suitcase/crate-wake');
+  const wake = createCrateWake({ sinkDelay: 0.28 });
+  const viewport = { width: 1280, height: 720 };
+  const risenBox = { left: 916, top: 302, right: 1236, bottom: 676 };
+  const sunkBox = { left: 930, top: 650, right: 1228, bottom: 1020 };
+  const base = { shown: true, focused: false, onCanvas: true, risenBox, sunkBox, viewport, clear: false };
+
+  // At home (receded: false) it stays awake regardless of pointer
+  assert.strictEqual(wake.update(1 / 60, { ...base, receded: false, pointerPx: { x: 100, y: 100 }, hitCrate: false }).awake, true);
+
+  // At a rack, a held-up record pushing the crate aside (clear: true) yields unless focused
+  assert.strictEqual(wake.update(1 / 60, { ...base, receded: true, pointerPx: { x: 1190, y: 660 }, hitCrate: false, clear: true }).awake, false);
+  assert.strictEqual(wake.update(1 / 60, { ...base, receded: true, pointerPx: { x: 100, y: 100 }, hitCrate: false, focused: true }).awake, true);
+});

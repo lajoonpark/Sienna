@@ -76,7 +76,35 @@ try {
   const sunkHome = tabs.at(-1);
   assert.ok(sunkHome.top > vh - 10, 'at a rack the crate does not sink');
 
-  // near the corner it comes back up
+  // waking via the peeking top tab (often in the left lane, near the bottom margin) must rise and stay rock-steady
+  const peekTab = tabs[0];
+  await page.mouse.move((peekTab.left + peekTab.right) / 2, Math.min(vh - 6, (peekTab.top + peekTab.bottom) / 2), { steps: 6 });
+  await wait(850);
+  const peekSamples = [];
+  for (let i = 0; i < 12; i++) {
+    await wait(50);
+    peekSamples.push((await rects()).tabs.at(-1).top);
+  }
+  assert.ok(peekSamples.at(-1) < vh - 40, 'waking via the peeking tab did not keep the crate up');
+  assert.ok(Math.max(...peekSamples) - Math.min(...peekSamples) < 3, `crate jittered after waking on the peeking tab: ${peekSamples.map((n) => n.toFixed(1)).join(', ')}`);
+
+  // hovering along the left lane and top-left edge (x01 < 0.8, pointer.y > 0) must stay risen without jitter
+  ({ tabs, crate } = await rects());
+  await page.mouse.move(crate.left + 4, (crate.top + crate.bottom) / 2, { steps: 4 });
+  await wait(500);
+  const edgeSamples = [];
+  for (let i = 0; i < 10; i++) {
+    await wait(50);
+    edgeSamples.push((await rects()).tabs.at(-1).top);
+  }
+  assert.ok(edgeSamples.at(-1) < vh - 40, 'the crate sank while the cursor was on its left edge');
+  assert.ok(Math.max(...edgeSamples) - Math.min(...edgeSamples) < 3, `crate jittered on its left edge: ${edgeSamples.map((n) => n.toFixed(1)).join(', ')}`);
+
+  // move away so it sinks again, then wake near the bottom-right corner
+  await page.mouse.move(vw * 0.45, vh * 0.45, { steps: 4 });
+  await wait(1200);
+  ({ tabs } = await rects());
+  assert.ok(tabs.at(-1).top > vh - 10, 'moving off the crate did not let it sink again');
   await page.mouse.move(vw * 0.93, vh * 0.9, { steps: 6 });
   await wait(1000);
   ({ tabs } = await rects());
