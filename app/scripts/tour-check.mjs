@@ -1,18 +1,18 @@
 // Walks the first-run tour (src/tour.js) like a new user, in the shop with the fake store, and checks
-// each step ends the way it should: the choices change the settings, a new lettering applies live (no reload)
+// each step ends the way it should: the choices change the settings
 // and the tour stays on its step, playing a record moves on, the search shortcut gets its tick, the
 // end is remembered, and Settings > Tour starts it again. Screenshots of every step go to out_dir.
 // Usage: node scripts/tour-check.mjs [out_dir]      (SIENNA_PORT=5241)
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import assert from 'node:assert';
-import { outDir } from './safe.mjs';
+import { outDir, glArgs } from './safe.mjs';
 
 const out = outDir(process.argv[2], 'sienna-tour');
 const port = Number(process.env.SIENNA_PORT) || 5241;
 const server = await createServer({ server: { port, host: '127.0.0.1', strictPort: true }, logLevel: 'error' });
 await server.listen();
-const browser = await chromium.launch({ args: ['--use-gl=angle', `--use-angle=${process.env.SIENNA_ANGLE || (process.platform === 'darwin' ? 'metal' : 'swiftshader')}`, '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ args: glArgs() });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
 page.on('pageerror', (e) => { errors.push(e.message); console.log('[pageerror]', e.message); });
@@ -49,24 +49,9 @@ assert.strictEqual(await page.evaluate(() => window.__siennaDebug.nav.at), -1);
 ok('Tab does not move the camera behind the note');
 
 await press("Let's go");   // the fake store counts as signed in
-assert.strictEqual(await step(), 'letters');
+assert.strictEqual(await step(), 'smooth');
 assert.deepStrictEqual(await saved(), { step: 1, done: false });
 
-// a new lettering applies live: no reload, the tour stays on its step and the notes take the new hand
-await page.evaluate(() => { window.__noReload = true; });
-await press('Caveat');
-await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--sienna-font').includes('Caveat'), null, { timeout: 20000 });
-await wait(800);
-assert.strictEqual(await setting('font'), 'caveat');
-assert.ok(await page.evaluate(() => window.__noReload), 'the page did not reload');
-assert.strictEqual(await step(), 'letters');
-await shot('3-letters');
-ok('lettering applies live and the tour stays put');
-await press('Amatic');
-await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--sienna-font').includes('Amatic'), null, { timeout: 20000 });
-await wait(400);
-await press('Next');
-assert.strictEqual(await step(), 'smooth');
 await press('30 fps');
 assert.strictEqual(await setting('maxFps'), 30);
 await press('60 fps');

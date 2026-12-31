@@ -1,4 +1,3 @@
-import { onLettering } from '../style.js';
 import { injectTokens } from './tokens.js';
 import { paperSurface } from './paper.js';
 
@@ -32,7 +31,6 @@ export function createScrollCue(scroller, { parent } = {}) {
   resize.observe(scroller);
   const mutation = new MutationObserver(refresh);
   mutation.observe(scroller, { childList: true, subtree: true, characterData: true });
-  onLettering(el, refresh);
   refresh();
   return {
     el,

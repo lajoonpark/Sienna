@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { rng } from '../rand.js';
 import { createRackCore, addBox, paint, WOOD, SLEEVE } from './common.js';
+import { mustWait } from './turns.js';
 
 const TABLE = 0.72;                 // table top height
 const CW = 0.4;                     // crate outer width
@@ -97,6 +98,8 @@ export function createCratesRack({ onPick }) {
       stall.userData.fixed = stall.children.length;
       c.tag.mesh.position.set(0.02, SLEEVE / 2 + 0.075, 0.012);
     },
+
+    waits: (c, s) => mustWait(c.sleeves, s, () => true, 0.35),
 
     items(c, items) {
       const n = items.length, r = rng(n * 23 + 11);
@@ -246,8 +249,10 @@ export function createCratesRack({ onPick }) {
           (s.floatHalf ??= new THREE.Vector3()).set(cellW / 2, cellH / 2, 0.02);
           s.floatM.compose(_p.copy(fp).addScaledVector(_ay, -bob), _fq, _s);
           // the hovered one grows and comes forward
-          const e = ss(s.lift);
-          fp.addScaledVector(_az, FORWARD * e);
+          // (forward first: it is in front of its neighbours before it is any bigger than its own cell)
+          const e = ss((s.lift - 0.3) / 0.7);
+          fp.addScaledVector(_az, FORWARD * ss(s.lift / 0.7));
+          s.along = ss((s.lift - 0.1) / 0.4);
           // faces you, each with its own small tilt
           _q.setFromEuler(_e.set(0.03 * Math.sin(i * 2.3), 0.05 * Math.sin(i * 3.1), (0.045 * Math.sin(i * 5.7)) * (1 - e)));
           _q.premultiply(_fq);

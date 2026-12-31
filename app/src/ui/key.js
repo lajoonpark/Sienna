@@ -6,8 +6,7 @@
 //   tone  'ink'    indigo, the main actions (terracotta under the cursor and while it is on)
 //         'paper'  card stock lettered in ink, the secondary ones (indigo once it is the one that is on)
 //         'hot', 'danger'
-// (The shop's own navigation is not keys: it is the crate of divider cards beside the suitcase,
-// suitcase/index-crate.js. Keys are for sheets, the tour and the lab.)
+// (The shop's own navigation is not keys: it is the list of names down the right side, ui/shelf-list.js. Keys are for sheets, the tour and the lab.)
 import { injectTokens } from './tokens.js';
 import { cardGrain } from './paper.js';
 import { icon } from './icons.js';

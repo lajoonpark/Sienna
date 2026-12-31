@@ -51,7 +51,7 @@ for (const at of stations) {
       const px = (a) => [(a[0] + 1) / 2 * innerWidth, (a[1] + 1) / 2 * innerWidth, (1 - a[3]) / 2 * innerHeight, (1 - a[2]) / 2 * innerHeight]; // l r t b
       const [l, rr, t, bb] = px(box.all), [cl, cr, ct, cb] = px(box.rec);
       const past = Math.max(0, -l, rr - innerWidth, -t, bb - innerHeight);
-      // how much of the record the crate covers while it stands up
+      // how much of the record the shelves' names cover while they show
       let cover = 0;
       for (const q of d.menu.blockers()) cover += Math.max(0, Math.min(rr, q.r) - Math.max(l, q.l)) * Math.max(0, Math.min(bb, q.b) - Math.max(t, q.t));
       const on = cx > Math.min(cl, l) && cx < Math.max(cr, rr) && cy > Math.min(ct, t) && cy < Math.max(cb, bb); // on the cover or its tag

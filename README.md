@@ -76,19 +76,20 @@ Please don't run it with `--no-sandbox`: that turns off a protection for the You
 ## What it does
 
 - **A first-run tour.** The first time you open Sienna, paper notes in the shop show you around: sign in
-  (or look around as a guest), pick how it is lettered, play a first record, meet the player
+  (or look around as a guest), pick how smoothly it runs, play a first record, meet the player
   and try the shortcuts. Skip it any time; Settings > Tour shows it again. Its welcome note says it
   plainly: Sienna is free and open source, makes no money and keeps nothing about you, and the ads you
   hear without YouTube Premium come from YouTube Music, not Sienna.
 - **The shop — Home & Your Library.** Eight sections, each with its own kind of rack, from a crate
   table in the hall to a spinner rack in the glasshouse and a market stall in the garden, through a
-  shop that winds back over four floor levels. Switch between **Home shelves** and **Your Library**
-  (Liked songs, Your playlists, Saved albums, Your artists) or hit **Restock** anytime from the top
-  right. Works cleanly with non-English YouTube Music accounts too.
+  shop that winds back over four floor levels. Every shelf's name
+  is down the right side, your playlists and saved albums included: one click and you walk there. **Whole
+  shop** lifts the roof off and shows them all from above, each where it really stands; click one to drop
+  in. **Restock** any time. Works cleanly with non-English YouTube Music accounts too.
 - **Records, Albums & Playlists.** Hover a record and it comes out toward you with a paper name tag.
-  Click a song to play. Click an **album or playlist** and its songs fan out of the sleeve as bare
-  vinyls in front of you with their track numbers (and each track's cover on playlists), plus a red
-  record that plays the whole thing. Pick any song and playback continues from there.
+  Click a song to play. Click an **album or playlist** and its sleeve comes off the rack and opens
+  in front of you like a gatefold: the record in its pocket on the left, the songs printed on the right,
+  and a key that plays the whole thing. Pick any song and playback continues from there.
 - **The suitcase player.** A record player in a leather case, bottom left. The record spins with the
   cover on its label and the tonearm creeps in as the song plays. Turn the knob for volume, or drag
   the record to scrub. Its card tag shows elapsed/total time, **Mute**, **Shuffle**, **Repeat**,
@@ -103,12 +104,14 @@ Please don't run it with `--no-sandbox`: that turns off a protection for the You
   system tray (macOS, Windows, and Linux) with now-playing info and playback controls.
 - **Hardware media keys.** Play/Pause, Next, Previous, and Stop keys on keyboards and headphones work
   globally.
-- **Richer Search.** Press **⌃⌥J** to search **Songs**, **Albums**, **Playlists**, or **Artists**
-  (the card's divider tabs; `Tab` switches). Songs slide out of the suitcase drawer; albums and
-  playlists fan open into records; artists open into their top songs and releases. The top five
-  results also sit above the list as a strip of sleeves — the chord named under the card (⌥/⇧,
+- **Richer Search.** Press **⌃⌥J** and write on the board: songs, albums, artists and playlists step up
+  onto ledges all at once, with the best match already in your hand. `Enter` plays it, `Shift+Enter`
+  puts it next, the arrows or the cursor swap in another. Albums and playlists open like a gatefold,
+  artists open into their top songs and releases, and **Walk there** takes you to the shelf a record
+  stands on. In the mini player search is a card with a tab for each kind (`Tab` switches); the top five
+  results also sit above its list as a strip of sleeves — the chord named under the card (⌥/⇧,
   whichever is free of your shortcuts) + ↑ hands it the keyboard, `←` `→` choose, `Enter` plays and
-  `↓` goes back to the list. In the mini player an empty search instead deals your **Listen again**
+  `↓` goes back to the list. An empty search there deals your **Listen again**
   shelf out of the suitcase drawer into a vertical 3D wheel of huge covers.
 - **Record carousels.** Up next (and Listen again) float straight on the dimmed shop: the suitcase's
   drawer slides open and the sleeves fly out of it into a 3D wheel, their vinyls poking out, the
@@ -116,7 +119,7 @@ Please don't run it with `--no-sandbox`: that turns off a protection for the You
   record slides out of the sleeve and flies onto the platter. Any key, scroll or click skips the
   deal. Settings > Look > **Cover carousel** (on by default) switches these and the search cover
   strip between **Carousel** and a plain **List**.
-- **Crate-card menus.** Search, collection songs, the Up next list, Settings and Lyrics sit on rigid
+- **Crate-card menus.** The mini player's search, Liked music, the Up next list, Settings and Lyrics sit on rigid
   sleeve cards that tip up like a record flipped forward in a crate. Divider tabs on a card's top
   edge pick search filters and Settings pages, every card has the same close stamp, and one line
   under each menu shows its keys. Rows are set like a printed track list; terracotta marks the
@@ -124,7 +127,7 @@ Please don't run it with `--no-sandbox`: that turns off a protection for the You
   mixes songs, albums, playlists, artists or podcasts. Collections filter as you type; **Play**
   starts the first filtered song and **Shuffle** uses the filtered pool. Up next pins the playing
   song first. Loading, empty and error notes stay on the card, with Retry on fetch errors. Lyrics and
-  tour body text use a book serif for reading, while titles keep your chosen hand lettering. Every
+  tour body text use a book serif for reading, while titles are hand-lettered. Every
   scrollable surface eases wheel scrolling with a heavy smooth glide rather than a jump, picking the
   keyboard, the pointer or a program scroll back up the moment one takes over (off under reduced
   motion).
@@ -143,16 +146,16 @@ Please don't run it with `--no-sandbox`: that turns off a protection for the You
 | --- | --- |
 | `⌃⌥K` (`Ctrl+Alt+K` on Windows/Linux) | Open or close the mini player, from any app |
 | `⌃⌥L` (`Ctrl+Alt+L`) | Bring up the full app — or close it while it's focused — from any app |
-| `⌃⌥J` (`Ctrl+Alt+J`) | Search (Songs / Albums / Playlists / Artists; `Tab` switches filter) |
+| `⌃⌥J` (`Ctrl+Alt+J`) | Search (in the shop: arrows swap, `Enter` play, `Shift+Enter` play next; in the mini player `Tab` switches filter) |
 | `Space` / Media Play-Pause | Play / pause |
 | `←` `→` / Media Prev-Next | Back / skip |
 | `↑` `↓` or scroll | Volume |
 | `M` | Mute / unmute |
-| Scroll sideways, or drag | Turn the spinner rack (glasshouse), or turn pages of an album/playlist |
+| Scroll sideways, or drag | Turn the spinner rack (glasshouse) |
 | `L` | Like |
 | `Tab` / `Shift+Tab` | Next / previous section |
-| `Esc` | Close open sheet/spread, return home, or close the mini player |
-| Chord shown under the search cover strip + `↑` | Browse the top-five result covers (`←` `→` choose, `Enter` play, `↓` back to the list) |
+| `Esc` | Close open sheet/album, return home, see the whole shop from above (at the entrance), or close the mini player |
+| Chord shown under the mini player's search cover strip + `↑` | Browse the top-five result covers (`←` `→` choose, `Enter` play, `↓` back to the list) |
 | `⌘,` (`Ctrl+,` on Windows/Linux) | Settings |
 
 The first three shortcuts can be changed in **Settings → Shortcuts**. Click or press any key to skip the intro.

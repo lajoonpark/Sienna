@@ -1,3 +1,5 @@
+// The mini player's search: a card of ruled rows, and Listen again dealt out as covers when nothing is written.
+// (The shop has its own: ledge-search.js.)
 import { setOverlayOpen } from './ui/sheet.js';
 import { shortcuts, isMac } from './shortcuts.js';
 import { createList } from './ui/list.js';
@@ -49,12 +51,10 @@ const SEARCH_CSS = `
 .cs-stage.show > .cs-sign { animation: cs-sign-in 320ms var(--sienna-ease-out) both; }
 @keyframes cs-sign-in { from { opacity: 0; transform: translateY(-10px); } }
 `;
-let openCount = 0;
-export const searchOpen = () => openCount > 0;
 
 // drawer (the mini player): the suitcase drawer the Listen again sleeves come out of and go back into,
 // { open(), close(), origin() -> { x, y, size } }.
-export function createSearch({ music, onPlay, suggest = null, coverSuggestions = false, onOpenCollection = null, drawer = null }) {
+export function createSearch({ music, onPlay, suggest = null, coverSuggestions = false, onOpenCollection = null, onOpen = null, drawer = null }) {
   const root = document.createElement('div'); root.className = 'cs list-overlay';
   const veil = createListVeil(() => close());
   const bar = createListBar({ prefix: 'cs', label: 'Search', placeholder: 'search songs' });
@@ -191,7 +191,7 @@ export function createSearch({ music, onPlay, suggest = null, coverSuggestions =
     }
     placeStage();
     carousel.setItems(items, title || 'Listen again');
-    if (fresh) carousel.enter({ origin: drawer?.origin, notBefore: performance.now() + 170 });
+    if (fresh) carousel.enter({ origin: drawer?.origin, sleeves: drawer?.sleeves, notBefore: performance.now() + 260 });
   }
   // how: 'leave' flies them back into the drawer, 'fade' (typing over them) and 'picked' fade,
   // 'instant' takes them away at once
@@ -217,7 +217,7 @@ export function createSearch({ music, onPlay, suggest = null, coverSuggestions =
     } else if (how === 'picked') setTimeout(finish, MOTION.dur.mid + 40);
     else {
       stage.classList.add('is-leaving');
-      carousel.leave({ origin: drawer?.origin }).then(finish);
+      carousel.leave({ origin: drawer?.origin, sleeves: drawer?.sleeves }).then(finish);
     }
   }
   function hideCovers() {
@@ -375,7 +375,8 @@ export function createSearch({ music, onPlay, suggest = null, coverSuggestions =
   input.addEventListener('blur', () => { if (isOpen) setTimeout(() => isOpen && document.hasFocus() && input.focus({ preventScroll: true }), 0); });
   function isToggle(e) { return !shortcuts.recording && shortcuts.matches('search', e); }
   function open() {
-    if (isOpen) return; isOpen = true; openCount++;
+    if (isOpen) return; isOpen = true;
+    onOpen?.();
     opener = document.activeElement;
     setOverlayOpen(root, true); veil.show(true); root.classList.remove('cover-picking'); root.classList.add('show');
     if (!coversOn) root.classList.remove('cs-covering');   // covers still flying home from last time
@@ -385,7 +386,7 @@ export function createSearch({ music, onPlay, suggest = null, coverSuggestions =
     card.open();
   }
   function close({ covers = 'leave' } = {}) {
-    if (!isOpen) return; isOpen = false; openCount--; seq++; clearTimeout(timer); pendingEnter = false;
+    if (!isOpen) return; isOpen = false; seq++; clearTimeout(timer); pendingEnter = false;
     const coverPicking = root.classList.contains('cover-picking');
     const restore = document.activeElement === input || coverPicking ? opener : null;
     opener = null;

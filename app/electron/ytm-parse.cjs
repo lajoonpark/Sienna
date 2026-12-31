@@ -290,7 +290,7 @@ function parseSearch(response, { onNoArt, filter = 'songs' } = {}) {
   return parsed;
 }
 
-// Artist browse page -> top songs + albums playable items.
+// Artist browse page -> top songs + albums playable items, and the artist's own mix (`mix`: a play endpoint).
 function parseArtistPage(response, { onNoArt } = {}) {
   const header = first(response, 'musicImmersiveHeaderRenderer') ?? first(response, 'musicVisualHeaderRenderer');
   const name = text(header?.title).trim();
@@ -302,7 +302,9 @@ function parseArtistPage(response, { onNoArt } = {}) {
     const k = it.play?.videoId ?? it.play?.playlistId ?? it.browseId ?? it.title;
     if (!seen.has(k)) { seen.add(k); combined.push(it); }
   }
-  return { name, items: combined.slice(0, 20) };
+  const radio = first(header?.startRadioButton, 'watchEndpoint') ?? first(header?.startRadioButton, 'watchPlaylistEndpoint');
+  const mix = radio?.playlistId ? { ...(radio.videoId ? { videoId: radio.videoId } : {}), playlistId: radio.playlistId, ...(radio.params ? { params: radio.params } : {}) } : null;
+  return { name, items: combined.slice(0, 20), ...(mix ? { mix } : {}) };
 }
 
 // The songs of a playlist or album (browse VL<id>: rows) or of a mix / radio / album queue (the `next`

@@ -50,7 +50,7 @@ for (const at of stations) {
     for (let t = 0; t < 12 && k === null; t++) {
       lastX = x + (t % 2 ? 6 : -6);
       await page.mouse.move(lastX, y);
-      k = await page.waitForFunction(() => { const c = window.__siennaDebug.rack.core; return c.hovered >= 0 && c.sleeves[c.hovered].lift > 0.97 ? c.hovered : false; }, null, { timeout: 10000, polling: 200 }).then((h) => h.jsonValue()).catch(() => null);
+      k = await page.waitForFunction(() => { const c = window.__siennaDebug.rack.core; return c.hovered >= 0 && c.sleeves[c.hovered].lift > 0.97 ? { k: c.hovered } : false; }, null, { timeout: 10000, polling: 200 }).then(async (h) => (await h.jsonValue()).k).catch(() => null);
     }
     if (k === null) { console.log(`st${at} at ${x | 0},${y | 0}: no hover`, await page.evaluate(() => { const c = window.__siennaDebug.rack.core; return { hovered: c.hovered, lift: c.sleeves[c.hovered]?.lift }; })); continue; }
     const measure = () => page.evaluate(({ k, mx, my }) => {

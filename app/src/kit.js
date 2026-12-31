@@ -84,7 +84,7 @@ class Part {
     cols[co] = _c.r; cols[co + 1] = _c.g; cols[co + 2] = _c.b;
   }
   // -> its InstancedMeshes: one per well-filled square, and one for everything else
-  build() {
+  build(lod = true) {
     const n = this.count;
     if (!n) return [];
     const mats = this.mats, cols = this.cols;
@@ -120,7 +120,7 @@ class Part {
       out.push(mesh);
       // a square (not the leftovers spread over the whole street) of rounded pieces gets a boxed twin
       const square = g < groups.length - (rest.length ? 1 : 0);
-      const lo = square && this.lowGeometry();
+      const lo = square && lod && this.lowGeometry();
       if (lo) {
         const twin = new THREE.InstancedMesh(lo, this.material, len);
         twin.instanceMatrix = mesh.instanceMatrix;
@@ -169,6 +169,37 @@ function halfPipe() {
   return g;
 }
 
+// A leaf: from its stalk at the origin 1 along +x to a point, 1 wide along z, face up (+y); folded along the
+// midrib and arching over, 8 triangles. Its tint (over the instance's colour) runs from dark at the stalk to a light
+// tip, one half a little lighter than the other, so a single leaf reads as a leaf under the paint.
+function blade() {
+  const mid = [[0, 0], [0.3, 0.06], [0.66, 0.03], [1, -0.12]], half = [0, 0.42, 0.44, 0], lift = 0.07;
+  const pos = [], col = [];
+  const put = (i, side) => {
+    pos.push(mid[i][0], mid[i][1] + (side ? lift : 0), side * half[i]);
+    const v = (0.72 + 0.42 * mid[i][0]) * (side < 0 ? 1.1 : side > 0 ? 0.92 : 1.06);
+    col.push(v, v, v * 0.92);
+  };
+  const tri = (...v) => { for (const [i, side] of v) put(i, side); };
+  for (const s of [1, -1]) {
+    const f = (a, b, c) => (s > 0 ? tri(a, b, c) : tri(a, c, b));
+    f([0, 0], [1, s], [1, 0]);
+    f([1, 0], [1, s], [2, s]); f([1, 0], [2, s], [2, 0]);
+    f([2, 0], [2, s], [3, 0]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  g.computeVertexNormals();
+  return g;
+}
+// turned on the lathe, [radius, height] from the bottom up: a lemon with its nipple below (1 across, 1 tall,
+// about the origin), and a terracotta pot with a foot, a belly and a rolled rim (standing on the origin)
+const turned = (profile, segments) => new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), segments);
+const lemonShape = () => turned([[0, -0.5], [0.09, -0.46], [0.13, -0.38], [0.36, -0.24], [0.5, 0], [0.4, 0.26], [0.16, 0.42], [0, 0.45]], 8);
+const urnShape = () => turned([[0, 0], [0.33, 0], [0.33, 0.06], [0.3, 0.09], [0.4, 0.42], [0.44, 0.74], [0.44, 0.82], [0.5, 0.84], [0.5, 0.97], [0.47, 1], [0.42, 1], [0.41, 0.9]], 18);
+
 export function createKit() {
   const white = () => toon('#ffffff');
   const parts = {
@@ -195,13 +226,17 @@ export function createKit() {
     bead: new Part(new THREE.IcosahedronGeometry(0.5, 0), white()),
     cone: new Part(new THREE.ConeGeometry(0.5, 1, 4), white()),
     pot: new Part(new THREE.CylinderGeometry(0.5, 0.36, 1, 12), white()),
+    blade: new Part(blade(), toon('#ffffff', { side: THREE.DoubleSide, vertexColors: true })),
+    lemon: new Part(lemonShape(), white()),
+    urn: new Part(urnShape(), white()),
     disc: new Part(new THREE.CylinderGeometry(0.5, 0.5, 1, 16), white()),
   };
   return {
     ...parts,
-    // Bake everything into the given group.
-    flush(root) {
-      for (const p of Object.values(parts)) for (const mesh of p.build()) root.add(mesh);
+    // Bake everything into the given group. lod: false for what is only ever drawn as a still (city.js): it would be
+    // looked over for updateLod every frame.
+    flush(root, { lod = true } = {}) {
+      for (const p of Object.values(parts)) for (const mesh of p.build(lod)) root.add(mesh);
     },
   };
 }

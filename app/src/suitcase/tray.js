@@ -7,10 +7,14 @@
 //     drawer slides out and stays open while a stack of vinyls all launch out of the drawer, sweep
 //     across the screen behind the Queue menu, and exit cleanly through the right side of the screen;
 //     closing the Queue slides the drawer shut.
+//   - With the queue as a carousel (`openHold([], { sleeves: n })`): sleeves lie in the drawer from the
+//     moment it opens and ride out with it. The carousel lifts them out itself, taking over from each one
+//     where it lies, and puts them back before the drawer shuts (`sleevesOn`).
 //
 // Used by both the shop's case (suitcase/player.js) and the mini window (mini.js).
 import * as THREE from 'three';
 import { LAYOUT as L } from '../tonearm.js';
+import { SLEEVE_SIDE, SLEEVE_T } from './model.js';
 
 const setLabelMap = (material, map) => { material.map = map; material.emissiveMap = map; };
 
@@ -36,6 +40,14 @@ const FLY_STAGGER = 0.085;
 const FLY_DUR = 1.15;
 const FLY_EXIT_X = 1.48;                  // NDC x well past the right edge (+1.0) so discs never vanish on screen
 const FLY_LANES = [0.65, -0.25, 0.20, -0.70, 0.90];
+
+// The pile of sleeves: fanned across the drawer like a hand of cards, the first to go on top at the right.
+const PILE_HALF = 0.88, PILE_Z = 0.08, PILE_MAX = 11;
+export function pilePose(k, n) {
+  const u = n > 1 ? k / (n - 1) : 0.5;       // 0: the top one
+  return { x: PILE_HALF * (1 - 2 * u) * Math.min(1, n / 5), y: REST_Y + (n - 1 - k) * (SLEEVE_T + 0.004), z: PILE_Z + (k % 2 ? 0.03 : -0.03),
+    turn: (k % 2 ? 1 : -1) * 0.025 - (0.5 - u) * 0.14 };
+}
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const easeOutBack = (t) => { const c = 1.35; t = clamp01(t) - 1; return 1 + (c + 1) * t * t * t + c * t * t; };
@@ -80,6 +92,8 @@ export function createRecordTray({ suitcase, kit, onDisc, camera = null, overlay
   let stackDiscs = [];      // queue discs waiting in the drawer before launching
   let flyingDiscs = [];     // queue discs currently sweeping across the screen and exiting right
   let openResolvers = [];
+  let pile = [], spare = [], pileSize = 0;   // the sleeves lying in the drawer (0 on top), and ones to use again
+  let stirred = 0;          // seconds left to draw after one was lifted off or put back
 
   const th = () => Math.tan(THREE.MathUtils.degToRad(view.fov) / 2);
   const toScreen = (pos, scale) => {
@@ -123,6 +137,28 @@ export function createRecordTray({ suitcase, kit, onDisc, camera = null, overlay
     flyingDiscs = [];
   }
 
+  // How many lie there; they keep what they show until told (sleevesOn fill).
+  function setPile(n) {
+    pileSize = Math.min(PILE_MAX, n);
+    while (pile.length < pileSize) {
+      const s = spare.pop() ?? kit.buildSleeve();
+      drawer.add(s.group);
+      pile.push(s);
+    }
+    pile.forEach((s, k) => {
+      s.group.visible = k < pileSize;
+      const p = pilePose(k, pileSize);
+      s.group.position.set(p.x, p.y, p.z);
+      s.group.rotation.set(0, p.turn, 0);
+    });
+    stirred = 0.2;
+  }
+  function clearPile() {
+    for (const s of pile) { drawer.remove(s.group); setLabelMap(s.faceMat, kit.sleeveBlank); spare.push(s); }
+    pile = [];
+    pileSize = 0;
+  }
+
   function buildStack(covers = []) {
     clearStack();
     const count = STACK_COUNT;
@@ -147,6 +183,7 @@ export function createRecordTray({ suitcase, kit, onDisc, camera = null, overlay
 
   function run(tex) {
     clearDisc();
+    clearPile();
     clearStack();
     resolveOpened();
     cover = tex;
@@ -162,8 +199,10 @@ export function createRecordTray({ suitcase, kit, onDisc, camera = null, overlay
     update(0);
   }
 
-  function openHold(covers = [], { showStack = true } = {}) {
+  function openHold(covers = [], { showStack = true, sleeves = 0 } = {}) {
     clearDisc();
+    clearPile();
+    if (sleeves) setPile(sleeves);
     if (showStack) buildStack(covers);
     else clearStack();
     frozen = false;
@@ -289,6 +328,7 @@ export function createRecordTray({ suitcase, kit, onDisc, camera = null, overlay
   function update(dt) {
     if (frozen) dt = 0;
     if (flyingDiscs.length) updateFlying(dt);
+    stirred = Math.max(0, stirred - dt);
     if (mode === 'idle') return;
     t += dt;
 
@@ -350,6 +390,7 @@ export function createRecordTray({ suitcase, kit, onDisc, camera = null, overlay
         openFrac = 0;
         drawer.position.z = 0;
         clearStack();
+        clearPile();
       }
     }
   }
@@ -374,14 +415,48 @@ export function createRecordTray({ suitcase, kit, onDisc, camera = null, overlay
     return { x, y, size };
   }
 
+  // The pile for the carousel: records are { art }, 0 the top one.
+  //   fill(records, { lying })   what lies there (lying false: their places only, for ones on the way back)
+  //   at(k)       where sleeve k is on screen now: centre and width in CSS px, and in degrees how far it is
+  //               tipped away from you (lie) and turned (roll)
+  //   show(k, on) it has been lifted off (false) or put back (true)
+  function sleevesOn({ view, box, texture }) {
+    const c = new THREE.Vector3(), r = new THREE.Vector3(), f = new THREE.Vector3();
+    const px = (v, b) => { v.project(view); v.x *= b.width / 2; v.y *= b.height / 2; return v; };
+    return {
+      fill(records, { lying = true } = {}) {
+        setPile(records.length);
+        records.slice(0, pileSize).forEach((item, k) => {
+          pile[k].group.visible = lying;
+          setLabelMap(pile[k].faceMat, (item?.art && texture(item.art)) || kit.sleeveBlank);
+        });
+      },
+      show(k, on) { if (k < pileSize) { pile[k].group.visible = on; stirred = 0.2; } },
+      at(k) {
+        const s = pile[Math.min(k, pileSize - 1)];
+        if (!s) return null;
+        view.updateWorldMatrix(true, false);
+        s.group.updateWorldMatrix(true, false);
+        const b = box(), h = SLEEVE_SIDE / 2, y = SLEEVE_T / 2;
+        px(c.set(0, y, 0).applyMatrix4(s.group.matrixWorld), b);
+        px(r.set(h, y, 0).applyMatrix4(s.group.matrixWorld), b).sub(c);
+        px(f.set(0, y, h).applyMatrix4(s.group.matrixWorld), b).sub(c);
+        const half = Math.hypot(r.x, r.y), deep = Math.abs(r.x * f.y - r.y * f.x) / half;   // depth across its width
+        return { x: b.left + b.width / 2 + c.x, y: b.top + b.height / 2 - c.y, size: 2 * half,
+          lie: Math.acos(Math.min(1, deep / half)) * 180 / Math.PI, roll: -Math.atan2(r.y, r.x) * 180 / Math.PI };
+      },
+    };
+  }
+
   return {
-    run, openHold, closeHold, setStackCovers, update, screenSpan,
+    run, openHold, closeHold, setStackCovers, update, screenSpan, sleevesOn,
     get dispensing() { return mode === 'dispense' && !handed; },
     // jump to the end; a record that never left the tray is handed back (its cover) so it can go straight on
     finish() {
       const left = mode === 'dispense' && !handed ? cover : null;
       clearDisc();
       clearStack();
+      clearPile();
       clearFlying();
       resolveOpened();
       mode = 'idle'; frozen = false; openFrac = 0;
@@ -391,7 +466,7 @@ export function createRecordTray({ suitcase, kit, onDisc, camera = null, overlay
     seek(at) { if (mode === 'idle') return; frozen = true; t = at; update(0); },
     get active() { return mode !== 'idle'; },
     get moving() {
-      return mode === 'dispense' || mode === 'hold-close' || flyingDiscs.length > 0
+      return mode === 'dispense' || mode === 'hold-close' || flyingDiscs.length > 0 || stirred > 0
         || (mode === 'hold-open' && (t < T_OPEN || stackDiscs.length > 0));
     },
     get isOpen() { return mode === 'hold-open' || openFrac > 0.25; },

@@ -1,5 +1,5 @@
 // The frame-rate readout (Settings > Performance > Frame rate, or ?fps=1): a small paper ticket in the
-// top right corner (the bottom right is the crate's) with the average frames per second and the slowest frame of the last half second.
+// top right corner, over the shelves' names, with the average frames per second and the slowest frame of the last half second.
 //   const fps = createFpsTicket();
 //   fps.tick()      once per drawn frame (does nothing while the ticket is not shown)
 import { settings } from './settings.js';

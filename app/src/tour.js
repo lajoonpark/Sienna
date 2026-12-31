@@ -5,7 +5,6 @@ import { smoothWheel } from './ui/smooth-scroll.js';
 // step ends when you have done the thing it is about (signed in, played a record, pressed a shortcut).
 //
 //   welcome  sign in, or look around first; small print on ads, money, data and the source code
-//   letters  the handwriting                  } choices apply at once, so the shop behind the note shows
 //   smooth   60 or 30 fps                     } each one; they are the Settings card's choices, just
 //                                             } floating in the shop
 //   record   pick a record (a small note at the top, the shop stays usable)
@@ -25,13 +24,12 @@ import { shortcuts } from './shortcuts.js';
 import { paperSurface } from './ui/paper.js';
 import { keyButton } from './ui/key.js';
 import { inkButton } from './ui/inputs.js';
-import { FONTS, onLettering } from './style.js';
 import { COLORS, SPACE, injectTokens } from './ui/tokens.js';
 import { createFx, COLOURS } from './tourfx.js';
 import { onCursorTilt, tiltCSS } from './cursortilt.js';
 
 const KEY = 'sienna.tour';
-const STEPS = ['welcome', 'letters', 'smooth', 'record', 'player', 'keys', 'bye'];
+const STEPS = ['welcome', 'smooth', 'record', 'player', 'keys', 'bye'];
 const SOURCE = 'github.com/lajoonpark/Sienna';
 const mac = /Mac/.test(navigator.platform);
 // the small print on the welcome note: [sticker, under it, colour, what it means]
@@ -262,10 +260,9 @@ export function createTour({ music, goHome = () => {}, isSearchOpen = () => fals
   let words = [skip];
   const paintAll = () => place();
   document.fonts?.addEventListener?.('loadingdone', paintAll);
-  onLettering(root, paintAll); // Settings > Lettering
 
   // a floating key: bobbing out of step with the others, a little tilted; `big` for the main choice
-  function float(text, onClick, { on = false, big = false, font = null, extra = null } = {}) {
+  function float(text, onClick, { on = false, big = false, extra = null } = {}) {
     const click = () => {
       fx.burst(w, big ? { count: 26, power: 560 } : { count: 16, power: 380, kinds: ['splat', 'strip'], colours: [COLORS.terracotta, '#d9a441', COLORS.indigo] });
       onClick();
@@ -275,7 +272,6 @@ export function createTour({ music, goHome = () => {}, isSearchOpen = () => fals
       : inkButton(text, { onClick: click, selected: on, size: big ? 'lg' : 'md' });
     w.classList.add('tr-action');
     if (big) w.classList.add('big');
-    if (font) w.style.fontFamily = font;
     const b = document.createElement('span');
     b.className = 'tr-b pop';
     const k = words.length;
@@ -389,7 +385,7 @@ export function createTour({ music, goHome = () => {}, isSearchOpen = () => fals
   const next = () => go(at + 1);
   // the choices of one setting, as floating words; the chosen one is painted terracotta
   function choices(key, opts) {
-    const ws = opts.map(([label, value, font]) => float(label, () => settings.set(key, value), { on: settings.get(key) === value, font }));
+    const ws = opts.map(([label, value]) => float(label, () => settings.set(key, value), { on: settings.get(key) === value }));
     const mark = () => ws.forEach((w, i) => w.setSelected(opts[i][1] === settings.get(key)));
     cleanup.push(settings.on(key, mark));
   }
@@ -431,14 +427,6 @@ export function createTour({ music, goHome = () => {}, isSearchOpen = () => fals
       }
       onKey = (e) => { if (e.key === 'Enter') { signedIn ? next() : music.signIn(); return true; } };
     },
-    letters() {
-      where('upper');
-      text('Make it yours', 'Pick the handwriting for the tags, the sign and every button. It changes straight away, no reload.');
-      choices('font', Object.entries(FONTS).map(([k, f]) => [f.label, k, f.family]));
-      brk();
-      float('Next', next, { big: true });
-      onKey = (e) => { if (e.key === 'Enter') { next(); return true; } };
-    },
     smooth() {
       where('upper');
       text('Smooth or cool?', '60 frames a second is smoothest. 30 keeps a laptop cooler and its battery going longer. Either way the shop rests when nothing moves.');
@@ -450,7 +438,7 @@ export function createTour({ music, goHome = () => {}, isSearchOpen = () => fals
     record() {
       where('top');
       stepVideo = player?.videoId ?? null;
-      text('Now pick a record', 'Click a shelf name on either side and walk over to it. Rest the cursor on a record to lift it, click to play it. <b>Tab</b> walks to the next shelf, <b>Esc</b> comes back to the door.');
+      text('Now pick a record', 'Click a shelf name on the right and walk over to it, or <b>Whole shop</b> to see them all from above. Rest the cursor on a record to lift it, click to play it. <b>Tab</b> walks to the next shelf, <b>Esc</b> comes back to the door.');
     },
     player() {
       where('player');

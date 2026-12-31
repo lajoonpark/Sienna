@@ -13,16 +13,16 @@ node scripts/<name>-check.mjs <out_dir>   # headless browser checks against the 
 
 Which check for what: `lists-check` (search, collection list, Up next, carousels), `sheets-check`
 (Settings, Lyrics, tour notes, banners), `home-check` (now-playing tag, shelf words, fps ticket),
-`search-check`, `spread-check` (album spread), `covers-check` (covers are let go of), `account-check`,
-`tour-check`, `crate-check` (the index crate: shelves, Restock, Settings), `mini-suggest-check`, `mini-close-check`,
-`mini-leave-check`. Each takes 10 to 80 s.
+`ledge-check` (the shop's search; it runs its two halves side by side), `search-check` (the mini player's), `spread-check` (album gatefold), `covers-check` (covers are let go of), `account-check`,
+`tour-check`, `nav-check` (the shelves' names, Whole shop, Restock, Settings), `mini-suggest-check`, `mini-close-check`,
+`mini-leave-check`, `sweep-check` (records do not pass through each other as the cursor sweeps a rack; takes
+station numbers instead of `<out_dir>`: `node scripts/sweep-check.mjs 0,1,2`). Each takes 10 to 80 s.
 
 - The checks start their own Vite server on a fixed port. If one fails at once with "Port … is already in
   use", pick another: `SIENNA_PORT=5331 node scripts/search-check.mjs out`.
 - They choose the GPU through `glArgs()` in `scripts/safe.mjs` (Metal on a Mac, Vulkan elsewhere,
   `SIENNA_ANGLE` overrides). New scripts should use it rather than hard-coding a backend.
-- Checks that launch the real app (`shortcuts-check`, `mini-font-check`, `e2e`, `mem-check`,
-  `player-check`, …) open real windows and need `npm run build` first. Run them somewhere they do not take
+- Checks that launch the real app (`shortcuts-check`, `e2e`, `mem-check`, `player-check`, …) open real windows and need `npm run build` first. Run them somewhere they do not take
   over the desktop.
 - `electron/` is not bundled: changes there need the app restarted, not rebuilt. `src/` changes hot-reload
   into a running `npm run dev`.
@@ -33,8 +33,8 @@ Which check for what: `lists-check` (search, collection list, Up next, carousels
   (`strokeFingerprint` in `src/brushstrokes.js`), and `strokes/shop.bin.gz` ships a bake for it. Anything
   that changes what is in `scene` when `painter.bakeStrokesCached(...)` runs in `src/main.js` (new meshes,
   moved furniture, a different build order) changes it; then run `node scripts/bake-strokes.mjs` again.
-- **Lettering.** Anything painted into a canvas or texture with the display font registers a repaint with
-  `onLettering(owner, draw)` (`src/style.js`).
+- **Lettering.** Anything painted into a canvas or texture with the display font waits for `fontReady`
+  (`src/style.js`) before it draws, or it is painted in a fallback face for good.
 - **Windows made while quitting.** Nothing in the main process may create a `BrowserWindow` once
   `before-quit` has fired: the app cannot finish quitting while one is open.
 - **What the main process remembers** of YouTube Music's answers (`electron/cache.cjs`) belongs to one

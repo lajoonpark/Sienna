@@ -1,21 +1,18 @@
 // Station 0, the crate-digging table in the hall: sleeves stand in a long trough leaning in a row
 // with their spines to you; slide the cursor along it and the one under it lifts out with a neighbour
 // each side, fanned like a hand of cards, all three facing you. The one under the cursor is always the
-// middle one and wears the paper tag with the name: move left and the right one drops back, a new one
-// rises on the left and the three slide over. Click to play it.
+// middle one and wears the paper tag with the name: move left and the fan travels left, the right one
+// dropping back into the row as a new one rises on the left. Click to play it.
 import * as THREE from 'three';
 import { rng } from '../rand.js';
 import { createRackCore, addBox, WOOD, SLEEVE, THICK, springTo } from './common.js';
+import { FAN, fanPose, moveFan } from './fan.js';
 
 const TABLE_H = 0.78;
 const LEN = 2.1;               // trough length
 const BASE = TABLE_H + 0.03;   // sleeves stand on the trough floor
 const REST_YAW = 1.3;          // mostly edge-on, a sliver of cover showing
-const LIFT = 0.3, FORWARD = 0.22, TILT_BACK = -0.26;
-const FAN = 3, FAN_GAP = 0.27; // records up at once, and how far apart they stand
-const SLIDE = 16;              // spring rate of a record sliding to its new place in the fan
-const RISE = SLEEVE + 0.05;    // straight up this far first, clear of the row, before it turns and fans out
-const ss = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+const { LIFT } = FAN;
 
 function buildTable(g) {
   const { dark: wood, top, light: trough } = WOOD;
@@ -31,8 +28,9 @@ function buildTable(g) {
 }
 
 export function createTroughRack({ onPick }) {
-  const core = createRackCore({ onPick, sign: { w: 1.2, h: 0.15 } });
+  const core = createRackCore({ onPick, sign: { w: 1.2, h: 0.15 }, together: true });
   const rest = new THREE.Matrix4();
+  const fan = { at: 0, to: 0, on: 0 }; // where along the row the raised records are, and how far up
 
   return core.contract({
     setup(c) {
@@ -51,53 +49,35 @@ export function createTroughRack({ onPick }) {
         s.x = x0 + i * spacing + (r() - 0.5) * 0.01;
         s.yaw = REST_YAW + (r() - 0.5) * 0.08;
         s.roll = (r() - 0.5) * 0.05;
-        s.fx = s.fxT = s.x;       // where it stands in the fan: now, and heading to
-        s.slot = s.slotT = 0;     // its place in the fan (-1 left, 0 middle, 1 right): now, and heading to
-        // thin slab in front of the row (like reading x off the front plane), a little past the ends
+        // thin slab through the middle of the row, a little past the ends: the record you point at is the one you
+        // see there (in front of the row it was the next one along, seen from the side)
         const a = i === 0 ? -0.12 : 0, b = i === n - 1 ? 0.12 : 0;
         const y0 = BASE - 0.05, y1 = BASE + SLEEVE + LIFT + 0.12;
-        rest.makeTranslation(s.x + (b + a) / 2, (y0 + y1) / 2, 0.06);
-        c.picker.add(i, rest, [spacing / 2 + (b - a) / 2, (y1 - y0) / 2, 0.04]);
+        rest.makeTranslation(s.x + (b + a) / 2, (y0 + y1) / 2, -0.02);
+        c.picker.add(i, rest, [spacing / 2 + (b - a) / 2, (y1 - y0) / 2, 0.012]);
       });
     },
 
     // Three up at once, centred on the record under the cursor. The cursor is always read against the
     // row (the fan never catches it), so a straight move sideways scrolls through the records instead of
     // stopping on the fan. At either end of the row there is no neighbour to raise on that side.
+    //
+    // The fan is one thing that travels along the row, not three records each on their own way: `fan.at` is
+    // where it is (in records, 4.5 is halfway from the fourth to the fifth) and a record's pose depends only on how
+    // far it is from there. So the order never changes, and every in-between pose is one that was made to fit:
+    // that is what keeps them from passing through each other, however fast the cursor goes (sweep-check).
     layout(c, dt, camera, hovered) {
-      const anchor = c.sleeves[hovered];
+      moveFan(fan, c.sleeves[hovered] ? hovered : -1, dt, springTo);
+      c.pull.fresh = fan.on < 0.9;
+      const last = c.sleeves.length - 1;
+      const at = Math.max(0, Math.min(last, fan.at)), i0 = Math.floor(at), f = at - i0;
+      const mid = last < 0 ? 0 : c.sleeves[i0].x * (1 - f) + c.sleeves[Math.min(last, i0 + 1)].x * f;
       c.sleeves.forEach((s, i) => {
-        const k = i - hovered;
-        const inFan = !!anchor && Math.abs(k) <= (FAN - 1) / 2;
-        if (inFan) {
-          s.slotT = k;
-          s.fxT = anchor.x + k * FAN_GAP;
-          // just coming up: it starts at its place. Already up: it slides there. A record leaving keeps
-          // its last place, so it drops from where it stands.
-          if ((s.fanA ?? 0) < 0.02) { s.slot = k; s.slotV = 0; s.fx = s.fxT; s.fxV = 0; }
-        }
-        springTo(s, 'slot', s.slotT, dt, SLIDE);
-        springTo(s, 'fx', s.fxT, dt, SLIDE);
-        springTo(s, 'fanA', inFan ? 1 : 0, dt, inFan ? 15 : 18, inFan ? 0.8 : 1, 0);
-        s.held = s.fanA;
-        const slot = s.slot;
-        // the rest of the row stays put: the fan rises straight up out of it, so nothing needs to make
-        // room (rows leaning away by different amounts ran into each other)
-        s.pushed = 0;
-        const F = s.fanA, L = s.lift, m = s.mesh;
-        const fx = s.fx;
-        // pulled straight up out of the row first (still edge-on, so it slides past its neighbours),
-        // then it turns, steps forward and settles into the fan; down the same way
-        // (the three spread apart and step forward before they turn and settle, so they never turn into each
-        // other or come down onto the row)
-        const up = ss(F / 0.45), spread = ss((F - 0.25) / 0.42), T = ss((F - 0.4) / 0.6); // overlapping, so it never stops between steps
-        const fanY = LIFT * (1 - 0.12 * Math.abs(slot));
-        m.position.set(
-          (s.x + s.pushed) * (1 - spread) + fx * spread,
-          BASE + SLEEVE / 2 + RISE * up + (fanY - RISE) * T + 0.04 * L + 0.045 * s.peek + 0.06 * Math.sin(s.bump * Math.PI) + s.drop * 0.7,
-          -0.02 + (FORWARD + 0.05 * L - 0.03 * Math.abs(slot)) * spread, // in front of the row before it comes down
-        );
-        m.rotation.set(TILT_BACK * T, s.yaw * (1 - T) - slot * 0.12 * T, s.roll * (1 - T) - s.pushed * 1.6 * (1 - up) - slot * 0.09 * T);
+        const m = s.mesh, q = fanPose({ d: i - at, on: fan.on, x: s.x, yaw: s.yaw, roll: s.roll, mid, lift: s.lift });
+        s.held = q.F;
+        s.along = q.out;   // how much of the fan's own slide under the cursor it takes (keepUnderCursor)
+        m.position.set(q.x, BASE + SLEEVE / 2 + q.y + 0.045 * s.peek + 0.06 * Math.sin(s.bump * Math.PI) + s.drop * 0.7, q.z);
+        m.rotation.set(q.rx, q.ry, q.rz);
       });
     },
   });

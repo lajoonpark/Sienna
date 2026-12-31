@@ -254,6 +254,31 @@
     return true;
   }
 
+  // Put songs straight after the one that is playing, as YouTube Music's own "Play next" does: its server makes
+  // the queue entries (get_queue), its store takes them in. False when it has no queue, or did not take them.
+  async function playNext(ids) {
+    const store = findReduxStore();
+    const q = store?.getState?.()?.queue;
+    if (typeof store?.dispatch !== 'function' || !q?.items?.length) return false;
+    const res = await api('music/get_queue', {
+      ...(q.queueContextParams ? { queueContextParams: q.queueContextParams } : {}),
+      queueInsertPosition: 'INSERT_AFTER_CURRENT_VIDEO',
+      videoIds: ids,
+    });
+    const items = (res?.queueDatas ?? []).map((d) => d?.content).filter(Boolean);
+    if (!items.length) return false;
+    const now = store.getState().queue, before = now.items.length;
+    const row = (e) => e?.playlistPanelVideoRenderer ?? e?.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer;
+    const at = Number.isInteger(now.selectedItemIndex) && now.selectedItemIndex >= 0 ? now.selectedItemIndex : now.items.findIndex((e) => row(e)?.selected);
+    store.dispatch({
+      type: 'ADD_ITEMS',
+      payload: { nextQueueItemId: now.nextQueueItemId, index: at >= 0 ? at + 1 : before, items, shuffleEnabled: false, shouldAssignIds: true },
+    });
+    if (store.getState().queue.items.length <= before) return false;
+    queueRev++;
+    return true;
+  }
+
   function click(selectors) {
     for (const s of selectors) {
       const el = document.querySelector(s);
@@ -628,7 +653,7 @@
   }
 
   window.__sienna = {
-    api, navigate, state, prepare, release, queue,
+    api, navigate, state, prepare, release, queue, playNext,
     command: (name, arg) => { if (!(hold && IGNORED_IN_HOLD.has(name))) return commands[name]?.(arg); },
   };
 })();

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { rng } from '../rand.js';
 import { createRackCore, addBox, paint, WOOD, SLEEVE } from './common.js';
 import { popNear, viewForward, stagePath } from './pop.js';
+import { mustWait } from './turns.js';
 
 const WALL_Z = -0.08;       // the plaster is here (rack origin is 0.08 in front of it)
 const LEAN = 0.1;           // covers lean back against the wall
@@ -45,6 +46,8 @@ export function createWallRack({ onPick }) {
       c.tag.mesh.position.set(0.02, -SLEEVE / 2 - 0.03, 0.012);
     },
 
+    waits: (c, s) => mustWait(c.sleeves, s, (a, b) => Math.abs(a.x - b.x) < a.size * 1.35 && Math.abs(a.yc - b.yc) < a.size * 1.35, 0.12),
+
     items(c, items) {
       const n = items.length, r = rng(n * 13 + 7);
       ledges.clear();
@@ -52,6 +55,7 @@ export function createWallRack({ onPick }) {
       const per = ys.map((_, k) => Math.floor(n / rows) + (k < n % rows ? 1 : 0));
       const SZ = sizeFor(n);
       const pitch = Math.min(SZ * 1.18, 2.7 / Math.max(...per));
+      c.aside = Math.min(0.025, Math.max(0, pitch - SZ - 0.024));   // how far a neighbour can lean out of the way
       let i = 0;
       ys.forEach((y0, row) => {
         const m = per[row];
@@ -83,7 +87,7 @@ export function createWallRack({ onPick }) {
       viewForward(fw, camera, c.root);
       c.sleeves.forEach((s, i) => {
         const d = hovered < 0 ? 0 : i - hovered;
-        const want = d === 0 || hovered < 0 || Math.abs(d) > 1 || c.sleeves[i].yc !== c.sleeves[hovered].yc ? 0 : Math.sign(d) * 0.025;
+        const want = d === 0 || hovered < 0 || Math.abs(d) > 1 || c.sleeves[i].yc !== c.sleeves[hovered].yc ? 0 : Math.sign(d) * c.aside;
         s.push += (want - s.push) * k;
         const L = s.lift, e = L * L * (3 - 2 * L);
         rp.set(s.x + s.push, s.yc + 0.05 * s.peek + 0.03 * Math.sin(s.bump * Math.PI), REST_Z + 0.03 * s.peek);

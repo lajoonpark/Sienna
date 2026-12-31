@@ -23,7 +23,7 @@ const tourAction = name => page.locator('.tr-stage:not(.tr-ghost)').getByRole('b
 const tuck = async expected => assert.equal(await page.locator('.cad-tag').evaluate(el => el.classList.contains('tucked')), expected);
 try {
   await page.addInitScript(() => {
-    localStorage.setItem('sienna.settings', JSON.stringify({ font: 'amatic' }));
+    localStorage.setItem('sienna.settings', JSON.stringify({}));
     window.__clicks = [];
     document.addEventListener('click', e => window.__clicks.push({ target: e.target.className, text: e.target.textContent?.slice(0, 80) }), true);
     window.__kitCallbacks = { raf: 0, timeout: 0, interval: 0 };
@@ -88,7 +88,7 @@ try {
     f.caption.setState(f.state); f.caption.show(true);
     f.liner = createLiner({ music: f.music });
     f.panel = createSettingsPanel({ music: f.music, onTour: () => f.tour.restart() });
-    // what opens Settings in the shop: the crate's Settings tag, a real (hidden) button behind it
+    // what opens Settings in the shop: Settings in the list of shelves
     f.opener = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Settings', className: 'fixture-opener' });
     f.opener.addEventListener('click', () => f.panel.toggle());
     document.body.appendChild(f.opener);
@@ -131,22 +131,6 @@ try {
   pass('Settings: labelled modal, Escape/veil/Close, opener focus return, trapped Tab and no shop keys');
 
   await page.evaluate(() => fixture.panel.open('look')); await wait(700);
-  const lettering = active().getByRole('radiogroup', { name: 'Lettering', exact: true });
-  assert.equal(await lettering.getByRole('radio', { checked: true }).innerText(), 'Amatic');
-  const beforeFont = await page.evaluate(() => fixture.stats().paper.paints);
-  await lettering.getByRole('radio', { name: 'Caveat', exact: true }).click();
-  await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--sienna-font').includes('Caveat'));
-  await wait(750);
-  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('sienna.settings')).font), 'caveat');
-  const keys = await page.locator('.ui-key').evaluateAll(els => els.filter(el => el.offsetWidth)
-    .map(el => /Caveat/.test(getComputedStyle(el).fontFamily) || /Alegreya/.test(getComputedStyle(el).fontFamily)));
-  assert.ok(keys.length >= 1, 'the witness is on screen');
-  assert.equal(keys.every(Boolean), true, 'every visible key takes the new lettering (keycaps keep the serif)');
-  assert.equal(await page.evaluate(() => /Caveat/.test(getComputedStyle(fixture.witness).fontFamily)), true);
-  assert.equal((await page.evaluate(() => fixture.stats().paper.paints)) - beforeFont, 0, 'a lettering change paints nothing: the keys are plain CSS');
-  await lettering.getByRole('radio', { name: 'Amatic', exact: true }).click();
-  await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--sienna-font').includes('Amatic'));
-  await wait(500);
   const coverCarousel = active().getByRole('radiogroup', { name: 'Cover carousel', exact: true });
   assert.equal(await coverCarousel.getByRole('radio', { checked: true }).innerText(), 'Carousel');
   await coverCarousel.getByRole('radio', { name: 'List', exact: true }).click();
@@ -198,7 +182,7 @@ try {
   await page.evaluate(() => { fixture.accountFails = false; });
   await active().getByRole('button', { name: 'Try again', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('.st-page.on .st-name')?.textContent === 'Not signed in');
-  pass('Settings choices: radio persistence, lettering paints once, quality, danger confirmation/cancel/sign-out and account error recovery');
+  pass('Settings choices: radio persistence, quality, danger confirmation/cancel/sign-out and account error recovery');
 
   const pages = ['account', 'look', 'playback', 'performance', 'shortcuts', 'tour', 'about'];
   for (const [width, height] of [[1280, 720], [1024, 640]]) {
@@ -302,7 +286,7 @@ try {
   assert.equal(await page.evaluate(() => fixture.tour.step), 'welcome', 'Settings Escape preserves the tour');
   assert.equal(await tourAction('Look around first').evaluate(el => document.activeElement === el), true);
   await page.keyboard.press('Enter'); await wait(150);
-  assert.equal(await page.evaluate(() => fixture.tour.step), 'letters', 'tour keyboard activation resumes');
+  assert.equal(await page.evaluate(() => fixture.tour.step), 'smooth', 'tour keyboard activation resumes');
   await page.keyboard.press('Escape'); await wait(650);
   assert.equal(await page.evaluate(() => fixture.tour.active), false);
   await tuck(false);
@@ -373,10 +357,9 @@ try {
       const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
     }).length);
     assert.equal(signIns, 1);
-    await tourAction('Look around first').click(); await wait(150); await checkNote('letters');
-    await tourAction('Next').click(); await wait(150); await checkNote('smooth');
-    await tourAction('Back').click(); await wait(150); assert.equal(await page.evaluate(() => fixture.tour.step), 'letters');
-    await tourAction('Next').click(); await wait(150);
+    await tourAction('Look around first').click(); await wait(150); await checkNote('smooth');
+    await tourAction('Back').click(); await wait(150); assert.equal(await page.evaluate(() => fixture.tour.step), 'welcome');
+    await tourAction('Look around first').click(); await wait(150);
     await tourAction('Next').click(); await wait(150); await checkNote('record');
     await page.evaluate(() => fixture.emit({ videoId: `playing-${innerWidth}`, playerState: 1 })); await wait(150); await checkNote('player');
     await tourAction('Got it').click(); await wait(150); await checkNote('keys');

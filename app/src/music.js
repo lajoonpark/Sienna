@@ -41,6 +41,8 @@ function realMusic(c) {
     play: (item) => c.play(item.play ?? item),
     prepare: (item) => c.prepare(item.play ?? item),
     startPrepared: (item) => c.startPrepared(item.play ?? item),
+    // straight after the song that is playing; resolves false when it could not be done
+    playNext: (item) => c.playNext({ ...(item.play ?? {}), ...(item.kind !== 'song' && item.browseId ? { browseId: item.browseId } : {}) }),
     command: (name, arg) => c.command(name, arg),
     signIn: () => c.signIn(),
     retry: () => c.retry(),
@@ -236,10 +238,13 @@ function fakeMusic() {
     isLikedMusic: true,
     songs: likedSongs,
   };
+  // ?songs=200 makes the first playlist that long
+  const longList = Number(qs.get('songs')) || 0;
+  const long = Array.from({ length: longList }, (_, k) => ({ ...all[k % all.length], play: { videoId: `fakelong_${k}` } }));
   const richPlaylists = playlistsShelf.items.map((p, i) => ({
     ...p,
     art: fakeCover(500 + i * 17, p.title),
-    songs: all.slice(i * 5, i * 5 + (i === 0 ? 24 : 10)).map((s, k) => ({
+    songs: (i === 0 && longList ? long : all.slice(i * 5, i * 5 + (i === 0 ? 24 : 10))).map((s, k) => ({
       videoId: s.play.videoId,
       title: s.title,
       subtitle: s.subtitle,
@@ -354,7 +359,7 @@ function fakeMusic() {
     artistSongs: async (browseId) => {
       const idx = Number(String(browseId).replace('fakeart_', '')) || 0;
       const name = ARTISTS[idx % ARTISTS.length];
-      return { name, items: all.filter((i) => i.subtitle === name).slice(0, 10) };
+      return { name, items: [...all.filter((i) => i.subtitle === name).slice(0, 10), ...albumsShelf.items.filter((a) => a.subtitle?.includes(name))] };
     },
     albumSongs: async (col) => {
       await new Promise((r) => setTimeout(r, Number(qs.get('albumms')) || 120));
@@ -398,6 +403,15 @@ function fakeMusic() {
     },
     prepare: () => new Promise((r) => setTimeout(r, Number(new URLSearchParams(location.search).get('loadms')) || 0)),
     startPrepared(item) { return this.play(item); },
+    playNext: async (item) => {
+      if (!queue.length) return false;
+      const col = item.kind !== 'song' && collections.get(item.play?.playlistId);
+      queue = queue.slice();
+      queue.splice(at + 1, 0, ...(col ? collectionSongItems(col, col.songs) : [item]));
+      fakeQRev++;
+      updateSig();
+      return true;
+    },
     command: async (name, arg) => commands[name]?.(arg),
     retry: async () => true,
     status: async () => ({ ok: true, offline: false, error: null, crashed: false }),

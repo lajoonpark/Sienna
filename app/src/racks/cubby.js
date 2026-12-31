@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { rng } from '../rand.js';
 import { createRackCore, addBox, instancedBoxes, paint, WOOD, SLEEVE, THICK } from './common.js';
 import { stagePath } from './pop.js';
+import { mustWait } from './turns.js';
 
 const PITCH = 0.43;      // cube centre to centre
 const INNER = 0.4;       // clear opening
@@ -76,6 +77,8 @@ export function createCubbyRack({ onPick }) {
       c.tag.mesh.position.set(0.02, -SLEEVE / 2 - 0.035, THICK / 2 + 0.004);
       c.tag.mesh.rotation.z = 0.03;
     },
+
+    waits: (c, s) => mustWait(c.sleeves, s, (a, b) => a.hover.distanceTo(b.hover) < SLEEVE * 1.6, 0.15),
 
     items(c, items) {
       const n = items.length;

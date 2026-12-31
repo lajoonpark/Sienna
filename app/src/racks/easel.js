@@ -5,6 +5,7 @@
 // forward, the ones behind rise over the row in front first.
 import * as THREE from 'three';
 import { createRackCore, createSign, addBox, paint, WOOD, THICK } from './common.js';
+import { mustWait } from './turns.js';
 
 const SZ = 0.33;
 const PER_STEP = 3, PAGE = 9;
@@ -16,7 +17,7 @@ const LEAN = 0.2;
 const WASH = ['#4f7a74', '#d9a64a', '#b4503a'];
 const HOVER_Z = 0.38;                   // every hovered record ends here, in front of the front row
 const FRONT_UP = 0.04;                  // a front record only rises enough to clear its step's lip
-const CLEAR = 0.05;                     // m a record rising from behind clears the row in front by
+const CLEAR = 0.07;                     // m a record rising from behind clears the row in front by
 const LIFT_RATE = [1, 0.8, 0.7];        // per step: further to travel, so a little slower
 const ss = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -88,6 +89,9 @@ export function createEaselRack({ onPick }) {
   }
 
   return core.contract({
+    // (they all come to the same spot over the counter's edge, column by column)
+    waits: (c, s) => mustWait(c.sleeves, s, (a, b) => Math.abs(a.rx - b.rx) < SZ * 1.2),
+
     setup(c) {
       furniture(c.root);
       c.sign.mesh.position.set(0, 0.9, -0.318);
@@ -135,6 +139,7 @@ export function createEaselRack({ onPick }) {
         const face = -Math.atan2(cam.y - m.position.y, Math.max(0.3, cam.z - m.position.z));
         m.rotation.set(-s.tilt * (1 - T) + face * T, 0, s.roll * (1 - T));
         m.scale.setScalar(1 + 0.05 * T);
+        s.along = ss((L - 0.2) / 0.35);   // no sliding sideways under the cursor until it is out from between the others
       });
       for (const [id, k] of [['back', 0], ['more', 1]]) {
         const p = plates[id];

@@ -1,7 +1,7 @@
 // The now-playing paper tag beside the suitcase. The player itself is the 3D suitcase
 // (suitcase.js); what lives here is its caption: title, artist and a progress line you can click to
 // seek. (Signing in lives in Settings > Account and the tour's welcome note, not here.)
-import { FONT, onLettering } from './style.js';
+import { FONT } from './style.js';
 import { TYPE, injectTokens } from './ui/tokens.js';
 import { paperSurface } from './ui/paper.js';
 import { stamp } from './ui/inputs.js';
@@ -114,7 +114,6 @@ export function createCaption({ parent = document.body, variant = 'shop', onSeek
   const fit = () => { fitLine(capT, TYPE.lg, TYPE.md, 2); fitLine(capA, TYPE.sm, TYPE.xs, 1); };
   const fontReady = (document.fonts?.load(`${TYPE.xl}px ${FONT}`) ?? Promise.resolve()).then(fit, fit);
   addEventListener('resize', () => fontReady.then(fit));
-  onLettering(root, fit); // Settings > Lettering
 
   let duration = 0, scrubP = null, lastP = 0, lastAria = -Infinity;
   bar.tabIndex = 0;

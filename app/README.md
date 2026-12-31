@@ -6,13 +6,13 @@ The opening shot: a narrow Tuscan alley of brick and stucco houses, an arch over
 
 **Look:** painted in oil, through a screen pass (`src/watercolour.js`, `src/oilpaint.js`): opaque dabs on the brush strokes' places (`src/brushstrokes.js` places them, pinned to the world's surfaces), each with its object's own paint, lit live, with impasto ridges, over an under-coat of smaller dabs so no canvas is left bare; full bleed, no border. Oil paint is the only look: the watercolour (Faint / Light / Medium / Heavy) and Brush strokes looks and the Settings > Look > Painting choice were removed when oil-paint was merged into dev (Lajoon, 2026-11-13). The mini window's suitcase card matches (`CARD_OIL` in `src/watercolour.js`): full-bleed oil-dabbed suitcase and canvas backdrop with linen weave and no wash. `?wc=0` shows the plain unpainted render (for the check scripts); `?style=flat` shows the old flat toon look.
 
-**Lettering & UI tokens:** display text (titles, buttons, record tags, shelf words and the shop sign) uses one hand-lettered font, chosen in Settings > Look > Lettering: Amatic SC (default, all hand-drawn capitals, so all-caps song names match), Kaushan Script, Sriracha or Caveat (`FONTS`/`FONT` in `src/style.js`, bundled via `@fontsource` in `src/fonts.js`, one weight each). Small text (hints, meta, times, lyrics, Settings copy, tour body and fine print) uses the bundled book serif Alegreya (`--sienna-serif`, with lining tabular figures for times). `?font=kaushan` pins a lettering for screenshots. A lettering change applies live in both windows, with no reload: `FONT`/`fontReady` are live exports, CSS uses `var(--sienna-font)`, and everything painted into a canvas or texture (tags, rack signs, the shop sign, button plates, menu words, search bar, album-spread stickers) registers a repaint with `onLettering(owner, draw)` in `src/style.js`, which runs once the new face has loaded. New lettered paint must register too. The shared 2D UI kit lives in `src/ui/`: `tokens.js` (palette, including the kraft and board-edge browns of the crate cards and the night of the carousel; 6-step type scale, 4 px spacing scale, 3 tilts, 2 elevations, 3 durations/easings with centralized reduced motion, focus ring and z-index scale, injected onto `:root` via `injectTokens()` and exported as JS constants for canvas painters), `paper.js` (`paperSurface()`: every card is flat board with a rag-fibre grain tile, its cut edge along the bottom and a soft shadow), `crate.js` (die-cut divider tabs on a card's top edge, `renderHints()` for the one line of keys with keycaps, `signboard()` for headings on a painted indigo plate, and `cardMotion()`, which tips a card up like a record flipped forward in a crate, tips it back to leave and eases its height as its contents change), `veil.js` (the dimmed shop behind a menu, left thin in a pool of lamplight on the suitcase, `setLamp()`; the mini window keeps it inside its painted card with `--veil-*`), `brush.js` (`brushStroke()` and `brushButton()`, with an optional icon and spinner, and a shared LRU plate cache), `inputs.js` (`inkButton()`, `segmented()` tabs/radios with roving tabindex, drawn as a record-player switch whose painted key slides to the choice or as divider tabs, and `stamp()` icon tools with card tooltips), `icons.js` (18 hand-drawn SVGs in one stroke style, plus `kindIcon(kind)` which maps a list row's kind to a glyph: `video`→song, `single`/`ep`→album, `episode`→podcast), `sheet.js` (`createSheet()` modal card on the veil that flips like the other cards, Esc, focus trap, and `overlayOpen()`/`onOverlay()`), `list.js` (`createList()` with ruled rows set like a printed track list (`lines`) or cached oil-dab slips, a terracotta cursor mark, indigo now-playing mark, kind icons (`showKind: 'mixed'` only when kinds differ), keyboard cursor, 40-row batching, and notes), `cover-carousel.js` (the record wheel, below) and `banner.js` (`createBanner()` for offline, error, and restock notices). `smooth-scroll.js` gives every scrollable surface its heavy smooth wheel glide: `smoothWheel(scroller)` turns wheel deltas into an exponential ease (`followScroll`/`scrollStep`, rate 14/s, line/page units resolved) instead of a jump, drops scroll-snap while it glides and hands control straight back to a pointer press, a key or focus, and to any programmatic scroll (`stopScroll`, called before `scrollIntoView` reveals and on close); reduced motion keeps native scrolling. Unit-tested in `test/smooth-scroll.test.cjs`. Preview the full kit in `ui-lab.html` (`?font=`, `?sheet=1`, `?compare`). Checks: `node scripts/contrast-check.mjs` (verifies every token text/background pair under 24 px reaches >= 4.5:1), `node scripts/ui-lab-check.mjs [out_dir]` (verifies every kit part, ARIA/focus/keyboard behaviour, caching, and 2 s idle stillness), `node scripts/ui-matrix.mjs <out_dir> [surface-filter]` (captures every app and lab surface across all 4 letterings and 2 window sizes as labelled contact sheets), `npm run build && xvfb-run -a node scripts/mini-font-check.mjs out` (mini window, no reload) and `node scripts/tour-check.mjs out`.
+**Lettering & UI tokens:** display text (titles, buttons, record tags, shelf words and the shop sign) is hand-lettered in Caveat, the only display font (`FONT` in `src/style.js`, bundled via `@fontsource` and registered in `src/fonts.js` as `Sienna Caveat`, one weight). Small text (hints, meta, times, lyrics, Settings copy, tour body and fine print) uses the bundled book serif Alegreya (`--sienna-serif`, with lining tabular figures for times). CSS uses `var(--sienna-font)`. Anything painted into a canvas or texture (tags, rack signs, the shop sign, button plates, menu words) waits for `fontReady` before it draws, or it is painted in a fallback face and stays that way. The shared 2D UI kit lives in `src/ui/`: `tokens.js` (palette, including the kraft and board-edge browns of the crate cards and the night of the carousel; 6-step type scale, 4 px spacing scale, 3 tilts, 2 elevations, 3 durations/easings with centralized reduced motion, focus ring and z-index scale, injected onto `:root` via `injectTokens()` and exported as JS constants for canvas painters), `paper.js` (`paperSurface()`: every card is flat board with a rag-fibre grain tile, its cut edge along the bottom and a soft shadow), `crate.js` (die-cut divider tabs on a card's top edge, `renderHints()` for the one line of keys with keycaps, `signboard()` for headings on a painted indigo plate, and `cardMotion()`, which tips a card up like a record flipped forward in a crate, tips it back to leave and eases its height as its contents change), `veil.js` (the dimmed shop behind a menu, left thin in a pool of lamplight on the suitcase, `setLamp()`; the mini window keeps it inside its painted card with `--veil-*`), `brush.js` (`brushStroke()` and `brushButton()`, with an optional icon and spinner, and a shared LRU plate cache), `inputs.js` (`inkButton()`, `segmented()` tabs/radios with roving tabindex, drawn as a record-player switch whose painted key slides to the choice or as divider tabs, and `stamp()` icon tools with card tooltips), `icons.js` (18 hand-drawn SVGs in one stroke style, plus `kindIcon(kind)` which maps a list row's kind to a glyph: `video`→song, `single`/`ep`→album, `episode`→podcast), `sheet.js` (`createSheet()` modal card on the veil that flips like the other cards, Esc, focus trap, and `overlayOpen()`/`onOverlay()`), `list.js` (`createList()` with ruled rows set like a printed track list (`lines`) or cached oil-dab slips, a terracotta cursor mark, indigo now-playing mark, kind icons (`showKind: 'mixed'` only when kinds differ), keyboard cursor, 40-row batching, and notes), `cover-carousel.js` (the record wheel, below) and `banner.js` (`createBanner()` for offline, error, and restock notices). `smooth-scroll.js` gives every scrollable surface its heavy smooth wheel glide: `smoothWheel(scroller)` turns wheel deltas into an exponential ease (`followScroll`/`scrollStep`, rate 14/s, line/page units resolved) instead of a jump, drops scroll-snap while it glides and hands control straight back to a pointer press, a key or focus, and to any programmatic scroll (`stopScroll`, called before `scrollIntoView` reveals and on close); reduced motion keeps native scrolling. Unit-tested in `test/smooth-scroll.test.cjs`. Preview the full kit in `ui-lab.html` (`?sheet=1`). Checks: `node scripts/contrast-check.mjs` (verifies every token text/background pair under 24 px reaches >= 4.5:1), `node scripts/ui-lab-check.mjs [out_dir]` (verifies every kit part, ARIA/focus/keyboard behaviour, caching, and 2 s idle stillness), `node scripts/ui-matrix.mjs <out_dir> [surface-filter]` (captures every app and lab surface at 2 window sizes as labelled contact sheets) and `node scripts/tour-check.mjs out`.
 
 **Name:** the app was called Cadence until 2026-11-08. On first launch, `electron/main.cjs` moves the old `cadence-app` data folder (YouTube Music sign-in, settings) to `sienna-app`, and `src/settings.js` carries over the old `cadence.settings` key. Env vars are `SIENNA_*` (were `CADENCE_*`).
 
 **Everything is real geometry**, with no brick textures. `src/kit.js` collects thousands of bricks, flagstones, roof tiles and shutter slats into a few instanced meshes. `src/masonry.js` lays brick walls course by course around openings, builds arches with voussoirs, barrel vaults, stucco with patches of exposed brick, and paving. `src/details.js` has windows, louvred shutters, doors, balconies, lanterns, eaves, pots and plants (bush, geranium, lemon, monstera, fern, snake plant; rail planters, ivy up posts, bougainvillea over arches) and `chain()`, the brass link chains the hanging plants hang from. `src/props.js` has street life, and `src/interior.js` has shop furniture.
 
-**The shop** (`src/shop.js`) winds back from the street over four floor levels, one room per category zone (`ZONES`): the big hall with crate-digging tables and a U-shaped gallery (+3 m) with a spiral stair; three steps down to the sunken lounge (-0.6 m) with a big arched window onto the garden; through an arch on its right into the stacks, a two-storey library vault running sideways with a walkway across its far end (built in its own frame, `stacksFrame()`); up a stone stair to the glasshouse (+1.2 m), an iron-and-glass lean-to; out onto a terrace and down its steps into the garden courtyard, open to the sky, which wraps round behind the lounge (so you see it through the lounge window long before you get there). From the stacks, the glasshouse, the terrace and the garden the street is never visible, nor the hall from the stacks, glasshouse and terrace, so `src/main.js` does not draw them there (`streetHidden`, `hallHidden` in `src/shop.js`, never true inside the hall box `inHall`, e.g. at the counter at x 4.0; the hall is its own group, `root.userData.hall`, with its lamps' lights kept outside it so the light count never changes). Plants are everywhere: hanging pothos, ferns and string-of-pearls on brass chains (`hangingPlant()` in `src/interior.js`) in every room, planters on the gallery rail, bougainvillea over the courtyard arches.
+**The shop** (`src/shop.js`) winds back from the street over four floor levels, one room per category zone (`ZONES`): the big hall with crate-digging tables and a U-shaped gallery (+3 m) with a spiral stair; three steps down to the sunken lounge (-0.6 m) with a big arched window onto the garden; through an arch on its right into the stacks, a two-storey library vault running sideways with a walkway across its far end (built in its own frame, `stacksFrame()`); beside both the hall and the stacks, with a door to each, the green library (`LIBRARY`: your playlists and saved albums in built-in bookcases, a window seat onto a light well); up a stone stair to the glasshouse (+1.2 m), an iron-and-glass lean-to; out onto a terrace and down its steps into the garden courtyard, open to the sky, which wraps round behind the lounge (so you see it through the lounge window long before you get there). The trimmings every room shares (striped vault ribs and corbels, string course, painted dado, roundels, framed prints, plates, wall lamps) are in `src/trim.js`, merged into one mesh per colour and room. From the stacks, the glasshouse, the terrace and the garden the street is never visible, nor the hall from the stacks, glasshouse and terrace (nor from the library, unless its door to the hall is in view), so `src/main.js` does not draw them there (`streetHidden`, `hallHidden` in `src/shop.js`, never true inside the hall box `inHall`, e.g. at the counter at x 4.0; the hall is its own group, `root.userData.hall`, with its lamps' lights kept outside it so the light count never changes). Plants are everywhere: hanging pothos, ferns and string-of-pearls on brass chains (`hangingPlant()` in `src/interior.js`) in every room, planters on the gallery rail, bougainvillea over the courtyard arches.
 
 **Time of day** follows the viewer's clock (`src/timeofday.js`): sky, sun, shadows and fog blend through night, blue hour, sunset, golden hour and day. Lamps are always there and switch on one by one at dusk with a short flicker (`src/env.js`). Windows light up through the evening.
 
@@ -42,30 +42,36 @@ are now used by these surfaces merged into `dev`:
 
 | Phase | Surfaces | Implementation and focused check (run from `app/`) |
 | --- | --- | --- |
-| [3 — player and home](https://github.com/lajoonpark/Sienna/pull/3) | Shop/mini now-playing tag, shelf plates, Restock/Settings words and FPS ticket (the shelves and Restock/Settings are now the index crate) | `src/controls.js`, `src/main.js`; `node scripts/home-check.mjs <out_dir>` |
+| [3 — player and home](https://github.com/lajoonpark/Sienna/pull/3) | Shop/mini now-playing tag, shelf plates, Restock/Settings words and FPS ticket (the shelves and Restock/Settings are now names down the right side) | `src/controls.js`, `src/main.js`; `node scripts/home-check.mjs <out_dir>` |
 | [4 — lists](https://github.com/lajoonpark/Sienna/pull/4) | Search, collection songs and Up next | `src/ui/list.js`, `src/list-bar.js`, `src/search.js`, `src/collection-list.js`, `src/liner.js`; `node scripts/lists-check.mjs <out_dir>` |
 | [5 — sheets](https://github.com/lajoonpark/Sienna/pull/5) | Settings, Lyrics, tour notes, status banners and WebGL fallback | `src/ui/sheet.js`, `src/ui/scroll-cue.js`, `src/settings-panel.js`, `src/liner.js`, `src/tour.js`, `src/main.js`; `node scripts/sheets-check.mjs <out_dir>` |
 
-### The index crate
+### Getting around
 
-Keys floating over the painting read as a layer stuck on top of it, so the shop's navigation is part of
-the picture instead, and there are no keys over the shop:
-`src/suitcase/index-crate.js` builds a small wooden record crate in the bottom-right corner, in the
-suitcase's overlay scene (camera space, depth cleared, painted like the case, lit by its lights), so the
-two corners balance. Every shelf is a die-cut divider card in it, HOME at the front; the tabs take turns
-left and right and each card stands a step taller than the one in front, so every name shows (read top to
-bottom, back to front). Under the cursor a card rises and its name turns terracotta; the one you are at is a
-terracotta card. At a rack the crate sinks at once until only the top tab peeks over the bottom edge, rises
-again when the cursor nears the corner, and drops out of sight for a held-up record that needs the room. The
-names are painted into the tabs' textures, but the shop is drawn with fewer pixels than the screen, so they
-show on a see-through canvas over the crate at the screen's own resolution, bent onto each tab like the
-record name tags (`tagsharp.js`); the painted names come back only while paint covers the whole picture
-(the intro's bars, a long trip's wipe: `menu.setCovered`). Restock and Settings are paper tags nailed
-to its front rail that swing under the cursor (they call the settings panel's `toggle()` and `restock()`, and
-Restock's progress reaches its tag through `onRestockState`). Keyboard and screen readers get real buttons, out of
-sight (`.ic-shelves`, `.ic-tags`), that lift their card when focused; the checks drive the crate through them.
-The now-playing caption beside the case stops short of the crate (`keepCaptionLeftOf`). Check:
-`node scripts/crate-check.mjs <out_dir>` (`SIENNA_VIEWPORT=1024x640` for a small window).
+Two ways to a shelf, and nothing in the way of the records (Lajoon, 2026-12-31; it replaced the index crate, whose
+long names did not fit its cards):
+
+- **The names** (`src/ui/shelf-list.js`): Home and every shelf in plain lettering down the right side, with Whole shop,
+  Restock and Settings under them. One click and you walk there. The rows share the window's height, and a name too
+  long for the column is set smaller before it is cut. At a rack they fade to brush marks at the edge, which take no
+  clicks, so the records under them still do; resting the cursor at that edge brings them back. Setting off (a click,
+  Tab) shows them a moment, with the shelf you are going to lit. Restock's progress reaches its name through
+  `onRestockState`. The now-playing caption stops short of them (`keepCaptionLeftOf`).
+- **Whole shop** (`src/roof-map.js`): the roof comes off and every shelf's name stands where its rack is. Open it from
+  the list or with **Esc** at the entrance; click a name or a rack and you drop in there, Esc or Back drops you where
+  you were. The picture is the real shop with today's records and today's light, drawn once when it opens and painted
+  by one Kuwahara pass; after that it is a still, and the shop underneath is not drawn while it is covered. The roof
+  is cut with the camera's own near plane, tilted level: a clipping plane would be part of every shader and compile them all
+  again. If covers are still coming in, it is drawn once more when they are there. The names are placed by
+  `src/plan-labels.js` (`test/plan-labels.test.cjs`): near their racks, never over each other.
+  Round the shop stands its town (`src/city.js`, laid out by `src/city-plan.js`, `test/city-plan.test.cjs`): roofs, lanes
+  and the piazza, lamps lit after dark, and tops on the shop's walls, which are thin shells. The houses
+  are as tall as the shop with its roof on: the town is drawn first and uncut, on a layer of its own, and the cut shop
+  over it, so no house may stand between the shop and the camera (hence the lane along the bottom). It is made the first time the
+  plan opens and is in the scene only while that is drawn, so it costs the shop nothing and is not in the stroke
+  fingerprint. The sun is off for the picture: without a roof it fell on the floors in stray patches.
+
+Check: `node scripts/nav-check.mjs <out_dir>` (`SIENNA_VIEWPORT=1024x640` for a small window).
 
 ### Crate cards (menus)
 
@@ -73,22 +79,23 @@ Lajoon asked for the menus to be redone (2026-11-27): the torn-paper sheets, the
 looked nothing like paper), the painted search bar and covers that only grew in felt unfinished and
 inconsistent. Every menu is now one of two things from the record shop:
 
-- **A crate card** (Search, collection songs, the Up next list, Settings, Lyrics, and the tour notes,
+- **A crate card** (the mini player's search, collection songs, the Up next list, Settings, Lyrics, and the tour notes,
   banners and now-playing tag): rigid sleeve card (`ui/paper.js`) that tips up like a record flipped
   forward in a crate and tips back to leave (`cardMotion` in `ui/crate.js`, or the matching CSS in
   `ui/sheet.js`). Rigid, so it moves believably in CSS; nothing bends or rolls. Where a card has
   sections they are die-cut divider tabs on its top edge (search filters, Settings pages); a field
   filter inside a collection is a switch. One header, one close stamp, and one line of keys
   (keycaps) under the card, on the dimmed shop. Track titles and Settings copy are Alegreya; the
-  chosen lettering is for signs, tabs, headings and big captions.
+  hand lettering is for signs, tabs, headings and big captions.
 - **Loose records** (the Up next carousel and the mini player's Listen again): no card at all, the
-  sleeves float on the dimmed shop under a painted sign, with the lamp on the suitcase.
+  sleeves float on the dimmed shop under a painted sign, with the lamp on the suitcase. The shop's own
+  search stands its records on ledges in the dark (see **Search** below).
 
 Behind every menu `ui/veil.js` takes the lights down; `main.js`/`mini.js` keep its pool of light
 on the suitcase's drawer (`onOverlay` → `setLamp(drawerScreenPos())`). The mini window sets
 `--list-top`, `--list-bottom` and `--veil-*` in `mini.html` so menus stay inside its painted card.
 
-Search, collection songs and the Up next list use `ui/list.js` in `lines` mode: ruled rows (62 px)
+The mini player's search, Liked music and the Up next list use `ui/list.js` in `lines` mode: ruled rows (62 px)
 on the card, a `--sienna-paper-lo` wash and terracotta bar on the cursor row, indigo for the playing
 song, and a kind mark (`icons.js` via `kindIcon(item.kind)`, `role="img"` named after the kind) only
 when a list mixes kinds (`showKind: 'mixed'`). Search keeps its debounce, cache, stale-answer guard
@@ -103,23 +110,29 @@ is unchanged.
 Settings > Look > **Cover carousel** (`coverCarousel` in `src/settings.js`, on by default) uses
 `createCoverCarousel` (`src/ui/cover-carousel.js`): Up next is a horizontal wheel centred on the
 playing song (a **Now playing** button re-centres it; arrows, scroll, drag and Enter all work, and
-Tab stays inside), the search card gains a `cs-result-strip` of the top five results above its rows
+Tab stays inside), the mini player's search card gains a `cs-result-strip` of the top five results above its rows
 (a modifier chord, the first of Alt, Shift, Alt+Shift or Ctrl+Shift not taken by the configured
 shortcuts, + ↑ hands it the keyboard; ←→ choose, Enter plays, ↓ returns to the list), and in the
 mini window an empty search shows **Listen again** as a vertical wheel under a card of just the tabs
-and search line (`coverSuggestions`, `suggest`, `drawer` in `src/mini.js`; the shop search takes no
-suggestions). Each sleeve is real 3D (front and back faces, cut edges, a spine) with its vinyl poking
+and search line (`coverSuggestions`, `suggest`, `drawer` in `src/mini.js`). Each sleeve is real 3D (front and back faces, cut edges, a spine) with its vinyl poking
 out, and the wheel leans a few degrees with the cursor (`createCoverTilt` on the stage only, so
 lettering never skews; off under reduced motion). The caption gives the title, artist and place
 ("3 of 14") under the centred sleeve.
 
-**The deal.** Opening the full wheels slides the suitcase's drawer out (`tray.openHold`, no 3D
-disc stack) and `enter({ origin })` deals the sleeves out of it: each starts lying in the drawer at
-a record's size (`tray.screenSpan` gives the drawer's place and a record's width on screen), arcs
+**The deal.** Opening the full wheels slides the suitcase's drawer out with a pile of 3D sleeves lying
+in it (`tray.openHold([], { sleeves })`), wearing the queue's covers as soon as they are known.
+`enter({ origin, sleeves })` lifts them out one by one: each takes over from its 3D twin exactly where
+that lies on screen (`tray.sleevesOn`: place, width, tip and turn), arcs
 up, grows as it nears its slot and swells a touch as it lands; farthest first, the centred (playing)
 sleeve last, then its vinyl slides out and the caption inks in. Closing sends them back
-(`leave({ origin })`, the centred one first) before the drawer shuts and the now-playing tag
+(`leave({ origin, sleeves })`, the centred one first), the 3D pile building up again, before the drawer shuts and the now-playing tag
 returns. Any key, wheel or press skips to the end (`settle()`), and reduced motion skips both.
+
+**The hand.** Up next stands like records in a browser: the middle one square on, about four either side
+turned in towards it. A dragged sleeve stays under the finger (`across`/`placeAt`), a throw rolls on and
+lands on a whole record, a mouse notch turns exactly one, a trackpad adds up (`src/ui/glide.js`,
+`test/glide.test.cjs`).
+
 Picking a cover that is not centred first spins the wheel to it and only then plays it. A centred
 pick slides the disc out of its sleeve (`extractDisc`), the other sleeves fade, and the record flies
 from where it sat on screen onto the platter through the 3D scene (`receiveFromScreen` in
@@ -161,7 +174,7 @@ Offline/error/restock notices use `createBanner()`; the WebGL fallback uses the 
 typography.
 
 `node scripts/sheets-check.mjs <out_dir>` exercises real components with an isolated fake store:
-dialog ARIA, close/focus/keyboard ownership, tabs/pages, persistent radios and one lettering repaint,
+dialog ARIA, close/focus/keyboard ownership, tabs/pages, persistent radios,
 account confirmation/cancel/error recovery, two-size scrolling and last-row reachability, all Lyrics
 states/live updates/exclusion, every tour note's viewport bounds and single welcome Sign in,
 banner roles/actions, fallback tokens, caption tucking, cached reopening and two seconds with no kit
@@ -172,7 +185,7 @@ On macOS, run the browser checks directly, for example `node scripts/sheets-chec
 Every check picks its GPU through `glArgs()` in `scripts/safe.mjs`: Metal on a Mac, Vulkan elsewhere,
 `SIENNA_ANGLE` to override (asking a Mac for Vulkan gets SwiftShader, where checks that time an animation
 fail though nothing is wrong). `SIENNA_PORT` moves a check's dev server when its port is taken. The checks
-that launch the real app (`shortcuts-check`, `mini-font-check`, `e2e`, `mem-check`, ...) open real windows.
+that launch the real app (`shortcuts-check`, `e2e`, `mem-check`, ...) open real windows.
 For the Electron shortcut check, use `npm run build && node scripts/shortcuts-check.mjs <out_dir>`
 without Linux's `xvfb-run`. Account, sheets, tour, home and shortcut checks use Cmd+, for Settings on
 macOS (Ctrl+, elsewhere); shortcut labels are Control + Option on macOS and Ctrl + Alt elsewhere.
@@ -214,10 +227,10 @@ shop talks to it only through `window.sienna` (`electron/preload.cjs`).
   the beams are sheets the camera walks through, so each dims away over its last 3 m, `NEAR_FADE`), and after
   dark the lamps wake one by one as the camera nears them (`lampWake` in `src/env.js`). Click or press
   any key to skip it. Your YouTube Music shelves ("Quick picks", "Listen again"...) are the
-  divider cards in the crate in the bottom-right corner (see *The index crate*); click one and the camera walks
+  names down the right side (see *Getting around*); click one and the camera walks
   there (`src/nav.js`: along the winding aisle, `SPINE_ORDER`: down the lounge steps, sideways through the stacks, up the glasshouse stair, over the terrace and down into the garden; over the gallery railing). On a long trip (over `FAR_TRIP` 11 m) the camera looks where it is going and turns to the new section over the last fifth. One over `JUMP_TRIP` 20 m (home to the glasshouse or the garden, 27-43 m) is not flown all the way: the camera walks the first 3.5 m, broad oil strokes in the shop's colours are pulled across the 3D picture left to right (under the suitcase and the words; `paintWipe` in `src/oilpaint.js`, `nav.wipe` 0..2 fed to `painter.setWipe`), the camera cuts while they cover it, and they are dragged off the right-hand edge, breaking into bristle tracks, as it walks the last 4.5 m in: 2.55 s in all, the camera never seen faster than a hall trip (`JUMP` in `src/nav.js`). A trip cut short by another click lets its paint back off, or finish coming off. `node scripts/wipe-check.mjs out_dir [to] [from]` flies one on a virtual clock and fails if a cut shows or the paint jumps (`INTERRUPT=frame,station` to cut it short). `node scripts/route-check.mjs [out_dir]` casts rays along every flight and fails if one goes through anything, or if a step inside the hall would hide the hall or the street (frames along each with out_dir). **Tab** /
-  **Shift+Tab** go to the next / previous section, **Esc** or HOME goes back. At a section the crate
-  sinks to its top tab until the cursor comes near the corner.
+  **Shift+Tab** go to the next / previous section, **Esc** or Home goes back, and Esc at the
+  entrance lifts the roof off. At a section the names fade until the cursor comes to the right edge.
 - **Sections** (`src/stations.js`): eight spots in the shop, each with its own kind of rack
   (`src/racks/`): crate table in the hall, cube shelf under the gallery, records leaning on a plinth
   upstairs, a stepped easel on the counter, picture ledges on the lounge's record wall, a library shelf with a
@@ -240,7 +253,8 @@ to the other and back. The lock shares the rack's lift pick each frame and relea
   However a rack lifts, swings or zooms a record, it never leaves the cursor: after each rack poses the
   hovered record, `keepUnderCursor` in `src/racks/common.js` slides it across the view just enough to
   keep the cursor 15% inside its edges, at every moment of the animation, so you can press it without
-  moving (check with `SIENNA_GL=vulkan node scripts/cursor-check.mjs [out] [stations] [n]`). It keeps
+  moving (check with `SIENNA_GL=vulkan node scripts/cursor-check.mjs [out] [stations] [n]`). Records never pass
+  through each other as the cursor sweeps a rack (check with `node scripts/sweep-check.mjs [stations] [ms per record]`). The slide keeps
   the record under where the cursor was when the hover began, not the live cursor, so a lifted record
   never follows the cursor about (`hoverAnchor`), and the camera frames the lifted cover around that
   same anchor alone (`hoverPanBounds` in `src/racks/hover.js`), so drifting the cursor off the record
@@ -249,9 +263,8 @@ to the other and back. The lock shares the rack's lift pick each frame and relea
   record is up, since turning the camera would slide the record across the rack. Once the camera has
   come to rest framing a lifted record it latches there (`framed`, `framedAtRest` in
   `src/racks/hover.js`; `restPx`/`restZoom`/`restSwing` in `src/focus-camera.js`'s FOCUS), so nothing the record
-  does later — the cursor moving on it, the crate — sends the camera off again until the next
-  record. A held record the crate still stands over takes the crate out of its way: once the record is
-  framed (`aside`) the crate drops out of sight until it goes down.
+  does later — the cursor moving on it — sends the camera off again until the next
+  record.
   The plant-room spinner also turns by hand: scroll sideways (trackpad swipe), or press on the stand and
   drag it round; let go with a flick and it keeps spinning, slowing down (`wheel` / `grab` / `dragTo` /
   `release` in `src/racks/spinner.js`, wired in `main.js`). A press that drags is not a click, and
@@ -269,19 +282,23 @@ to the other and back. The lock shares the rack's lift pick each frame and relea
   well the paint's pattern follows it: correlation ~0.6 at 0.35 rad; ~0.05 when the dabs were pinned to the world).
   At the courtyard stall, hovering a crate makes all its records float up in front of you, spread
   out so every cover shows; the one under the cursor grows and comes forward with its tag.
-- **Albums** (`src/spread.js`, any rack): pressing an album's record fans its songs out of the sleeve
-  as bare vinyls in an arc in front of the camera (one or two rows), each with the album cover on its
-  label and its track number on a paper sticker, plus a red play-all record first. The one under the
-  cursor grows toward you along its sightline (so it stays under the cursor), spins up and shows a
-  tag (title, track, length). Pressing a song flies it to the suitcase and plays it inside the album's
-  playlist, so the album carries on from there; play-all plays the album from track 1. 15 songs a
-  page: a sideways scroll or the paper arrows turn it. Esc, a click on empty space or leaving the
-  rack sends them back into the sleeve. Songs come from `albumSongs` in `electron/ytm.cjs` (the
+- **Albums** (`src/spread.js`, its sums in `src/gatefold.js`; any rack, and search): pressing an album or a playlist
+  takes its sleeve off the rack, brings it in front of you and opens it on its spine like a gatefold. On the
+  left, the record in a pocket that carries the cover; on the right, the songs, printed: number, title (two
+  lines at most), length, **Play the album**, Shuffle and, from 16 songs, a line to find one in. Pointing at a
+  song (or ↑ ↓) edges the record out; pressing it (Enter) sends the record to the suitcase and plays the song
+  inside the album's playlist, so the album carries on from there, while the sleeve folds shut and goes home.
+  Esc, a press beside it, walking off or opening search closes it, at any moment of its way; pressed on its way home it
+  turns round. It is DOM in CSS 3D (crisp lettering, a real scrolling list, a listbox for screen readers) with
+  the camera's lens as its perspective, so the sleeve lifts off exactly where the painted one was
+  (`sleeve.away` hides that one, `racks/common.js`). Two springs, one for the flight and one for the hinge, keep their speed when
+  they turn round. Liked music opens the searchable list instead (`collection-list.js`). Songs come from
+  `albumSongs` in `electron/ytm.cjs` (the
   album playlist's `next` queue minus the music-video `counterpart` of each track, browse `VL<id>` as fallback, cached), fetched as soon as an album
-  is hovered. No songs: it plays the whole album as before. Playlists and mixes still just play.
-  Fake store: `?albums=1` adds an albums shelf (counter easel, station 3). Screenshots:
-  `?at=3&hover=0&albums=1&open=2&spreadhover=4` (`spreadpage=1`, `spreadt=0.4` freezes the flight
-  out). Checks: `node scripts/spread-check.mjs [out]` (real mouse, fake store),
+  is hovered; when they will not load the page says so, offers another try, and still plays the album.
+  Fake store: `?albums=1` adds an albums shelf (counter easel, station 3), `?songs=200` makes the first of Your playlists
+  that long, `?albumms=2500` answers slowly. Screenshots: `?at=3&hover=0&albums=1&open=2&spreadhover=4`
+  (`spreadfly=0.6`, `spreadopen=0.4` hold it on its way and on its hinge). Checks: `node scripts/spread-check.mjs [out]` (real mouse, fake store),
   `xvfb-run -a node scripts/album-live-check.mjs [out]` (song lists from YouTube Music, as guest).
 - **The suitcase** (`src/suitcase/`): the player, bottom left. An oil-painted leather case on woven canvas with a
   record player: the record spins with the cover on its label, the tonearm creeps in as the song
@@ -295,7 +312,7 @@ to the other and back. The lock shares the rack's lift pick each frame and relea
   beside the case asking for it. Pointer-clicked controls release keyboard focus back to the shop.
   `node scripts/home-check.mjs <out_dir>` checks the shop/mini captions, stamp state and painted tooltips,
   200 paint-free position ticks, overlay tucking/restoration, no Sign in on the caption and one in the tour welcome,
-  shelf fitting and lettering repaints, shop keyboard ownership, one FPS paper paint during 2 s of text updates,
+  shelf fitting, shop keyboard ownership, one FPS paper paint during 2 s of text updates,
   and zero kit rAF/timer callbacks for 2 s with the pointer still (the shop render pacer is excluded).
   Long names never run off it: the title steps down from 26 to 20 px, then wraps onto a second line (cut with … only past that), and the
   artist · album line (in the serif) steps from 16 to 14 px before it is cut; the full text is in the hover tooltip.
@@ -303,11 +320,11 @@ to the other and back. The lock shares the rack's lift pick each frame and relea
   no wobble or wash inside, since its own textures are already painted with oil dabs: washed, it went blurry and its
   sharp button icons slid off their caps. `?overwash=0..1` gives it that share of the shop's wash back
   (its own wash pass then runs in its box again, ~1 ms).
-- **Home chrome**: no keys over the shop: the shelves, HOME, Restock and Settings are the index crate's cards and tags.
-  Restock's tag says Restocking… while busy and Done! on success. The FPS readout is a fixed 160 px serif paper
-  ticket at top right, clear of the crate. `home-check` checks Restock success/failure through `onRestockState`,
-  captures all four letterings at 1280×720 and 1024×640, and checks every crate name stays on screen and the FPS
-  ticket clear of the crate.
+- **Home chrome**: no keys over the shop: the shelves, HOME, Restock and Settings are plain names.
+  Restock's says Restocking… while busy and Done! on success. The FPS readout is a fixed 160 px serif paper
+  ticket at top right, clear of the names. `home-check` checks Restock success/failure through `onRestockState`,
+  captures the shop at 1280×720 and 1024×640, and checks every name stays on screen and the FPS
+  ticket clear of them.
 - **Mini player**: **⌃⌥K** anywhere opens the same suitcase at the cursor on a full-bleed oil-dabbed canvas card
   (`mini.html`, `electron/mini.cjs`); the lid flicks open on a physical hinge (`src/lid.js`). Esc,
   clicking away or ⌃⌥K again shuts it, and so does moving the cursor out of it once the cursor has been over it
@@ -324,15 +341,27 @@ to the other and back. The lock shares the rack's lift pick each frame and relea
 - **Volume**: on macOS the knob, scroll and ↑ ↓ set the Mac's own output volume (`electron/sysvolume.cjs`,
   osascript) and the player stays at 100%, so you can turn it up past where the Mac was. Elsewhere it
   is the player's volume.
-- **Search**: **⌃⌥J** (Ctrl+Alt+J on Windows/Linux) tips up the search card (`src/search.js`): its
+- **Search** in the shop: **⌃⌥J** (Ctrl+Alt+J on Windows/Linux) turns the lights down and drops in a painted board
+  to write on (`src/ledge-search.js`, its sums in `src/ledges.js`). One question goes out for each kind (songs, albums,
+  artists, playlists) once you stop writing; the matching records are set down on three ledges, four songs and six of the
+  rest, and the best match is already in your hand, large, with its buttons. A kind that takes long is not waited for
+  and joins later. Pointing at a record or an arrow key swaps it into your hand; **Enter** plays it (it slides out of its
+  sleeve and flies to the suitcase), **Shift+Enter** puts it next, **Open** opens an album as the gatefold and an
+  artist on their own records (Esc goes back), and **Walk there** takes you to the shelf that has it and holds it up
+  there. An empty board shows the last five you picked (`sienna.recentSearches` in localStorage, forgotten when the
+  account changes); one that finds nothing, records of the shop that look like what you wrote.
+  *Play next* is `playNext` in `electron/ytm-page.js`: YouTube Music makes the queue entries (`music/get_queue`) and its
+  own store takes them in after the playing song; an album or a playlist goes in whole, up to 50 songs.
+  Check: `node scripts/ledge-check.mjs <out_dir>` (`lab` or `shop` after it runs half; `/search-lab.html?ledges` has it alone).
+- **Search in the mini player**: the same keys tip up the search card (`src/search.js`): its
   filters are the card's divider tabs, and the keyboard is live from the first frame. Songs are
   ruled rows on the card, arrows + Enter or a click plays one; with Cover carousel on, the top five
   results also sit above the rows as a strip of sleeves (chord + ↑ browses it) and, in the mini
   window, an empty search deals its Listen again shelf out of the suitcase drawer into a vertical
   3D wheel under the card. A song from search has no sleeve, so
   the bottom of the case slides out like a drawer, the record lifts out of it, tips towards you and
-  flies onto the platter, and the drawer slides home (`src/suitcase/tray.js`, in the shop and the mini
-  window; the shop's case rises a little meanwhile so the drawer stays in the picture). `?tray=0.6`
+  flies onto the platter, and the drawer slides home (`src/suitcase/tray.js`, in the mini window, and in the
+  shop for Liked music; the shop's case rises a little meanwhile so the drawer stays in the picture). `?tray=0.6`
   freezes it for screenshots (shop: `SIENNA_QUERY="tray=0.6" node scripts/shot.mjs out 8`; mini:
   `SIENNA_PAGE=mini.html SIENNA_VIEWPORT=540x620 SIENNA_QUERY="tray=0.6" node scripts/shot.mjs out 2`).
   Shutting the mini window before the record is down puts it straight on and starts the song as soon
@@ -346,9 +375,9 @@ to the other and back. The lock shares the rack's lift pick each frame and relea
   combination reaches the card. A combination already used by another of the three is refused, and so is a
   global one the system will not give (another app owns it). Check:
   `npm run build && xvfb-run -a node scripts/shortcuts-check.mjs out`.
-- **Settings**: the crate's Settings tag or **⌘,** (Ctrl+, elsewhere) opens a paper card
+- **Settings**: Settings under the shelves' names or **⌘,** (Ctrl+, elsewhere) opens a paper card
   (`src/settings-panel.js`, stored by `src/settings.js` in localStorage, shared with the mini window).
-  A side rail picks a page: *Account*, *Look* (Cover art, Lettering, Cover carousel), *Playback* (Start of a song),
+  A side rail picks a page: *Account*, *Look* (Cover art, Cover carousel), *Playback* (Start of a song),
   *Performance* (Smoothness, Sharpness, Auto cool-down, Frame rate), *Shortcuts*, *Tour*. ↑/↓ or Tab move through the rail; it opens on
   Account the first time, then where you left it. `?settings=<page>` opens a page for screenshots.
   **Oil paint**, the shop's only look (D from the optimisation plan, after blendi's oil-paint demo on patch.gg, MIT;
@@ -424,7 +453,7 @@ of time apart (`DT`, default 1/300 s; `DT=0 NUDGE=0.0002` leans the camera a hai
 from another pixel. `?wc=0` (or `SIENNA_QUERY="wc=0" npm run dev`) turns the paint off for screenshots and
   geometry checks.
   *Cover art* sets how strongly covers are painted (Off to Heavy, default Heavy). *Cover carousel*
-  (default Carousel) opens Up next as a horizontal wheel of huge covers floating on the dimmed shop,
+  (default Carousel) opens Up next as a horizontal row of covers floating on the dimmed shop,
   dealt out of the suitcase drawer, opens the mini window's empty search on a vertical Listen again
   wheel the same way — real 3D sleeves with their vinyls poking out, leaning with the cursor — and
   shows the top five search results as a smaller strip to spin through; List keeps ruled rows
@@ -438,14 +467,13 @@ from another pixel. `?wc=0` (or `SIENNA_QUERY="wc=0" npm run dev`) turns the pai
   frames take far longer than the cap allows while things move (one step lighter after 4 s; back up after 45 s of easy
   frames, twice as long each time it had to drop again within a minute). It never goes sharper than the setting.
   `SIENNA_THERMAL=serious npm run dev` or `?thermal=serious` pretends a warm Mac; test runs (`navigator.webdriver`) leave
-  it off unless `?cool=1`. The fps ticket shows frames per second and the worst frame time. *Lettering* picks the font
-  (each choice is written in itself); it applies at once in both windows, without a reload (tags, signs and buttons repaint in place).
+  it off unless `?cool=1`. The fps ticket shows frames per second and the worst frame time.
   *Frame rate* shows an fps readout. *Tour* > SHOW IT AGAIN starts the first-run tour from the door.
 - **First-run tour** (`src/tour.js`): on a new install, once the intro reaches home, card notes in the shop
   walk you through it, with brush-stroke words floating (bobbing) under each note instead of a settings card:
   *welcome* (SIGN IN or LOOK AROUND FIRST, with the small print as four price stickers slapped on one by one: FREE,
   makes no money; PRIVATE, no servers and keeps nothing about you; ADS?, without Premium YouTube Music plays its own
-  and Sienna earns nothing from them; OPEN SOURCE, the code is at github.com/lajoonpark/Sienna), *letters* (the lettering, applied live; the *paint* step went with the other looks), *smooth*
+  and Sienna earns nothing from them; OPEN SOURCE, the code is at github.com/lajoonpark/Sienna), *smooth*
   (60 or 30 fps), *record* (a small note at the top while you pick a record; the shop's keys work, it fades at a rack
   and moves on once a song plays), *player* (beside the suitcase: the knob is the Mac's own volume, scrubbing, keys),
   *keys* (each shortcut ticks when pressed; the global ones are reported by `keys:used` from `electron/shortcuts.cjs`;
@@ -570,7 +598,7 @@ from another pixel. `?wc=0` (or `SIENNA_QUERY="wc=0" npm run dev`) turns the pai
   (`src/coverworker.js`, `src/coverpaint.worker.js`), since dabs take a few tens of ms a cover. Settings > Look > Cover art sets the strength.
 - In a plain browser (`npm run web`, screenshots) `src/music.js` fakes a record store with painted
   covers, so the shop can be worked on without Electron or an account.
-- Dev pages for screenshots: `ui-lab.html` (`?font=`, `?sheet=1`, `?compare` — full 2D UI kit), `lab.html?station=N` (one rack), `player-lab.html` (the suitcase in the shop),
+- Dev pages for screenshots: `ui-lab.html` (`?sheet=1` — full 2D UI kit), `lab.html?station=N` (one rack), `player-lab.html` (the suitcase in the shop),
   `mini.html`, `search-lab.html`, `cover-lab.html` (covers before / after painting). Shop URL options: `?at=home|N` start there, `?hover=N`, `?fly=from,to,p`,
   `?search=lemon`, `?shelves=8` (fake store: fill every station), `?albums=1` (fake store: an albums shelf).
 

@@ -17,6 +17,8 @@ import { createBanner } from './ui/banner.js';
 import { createScrollCue } from './ui/scroll-cue.js';
 import { settings } from './settings.js';
 
+const DRAWER_SLEEVES = 7;   // lying in the drawer as it opens, before the queue is known
+
 const CSS = `
 .ln-lyrics { white-space: pre-wrap; font-family: var(--sienna-serif); font-size: var(--sienna-text-md); line-height: 1.6; color: var(--sienna-ink); user-select: text; }
 .ln-src { font-family: var(--sienna-serif); font-size: var(--sienna-text-xs); color: var(--sienna-ink-3); flex: 1; }
@@ -59,7 +61,7 @@ const CSS = `
 .ln-qbox.is-floating > .ui-list-foot { display: none; }
 .ln-qveil.show .ln-qbox.is-floating > .ln-qtop { animation: ln-sign-in 320ms var(--sienna-ease-out) both; }
 @keyframes ln-sign-in { from { opacity: 0; transform: translateY(-12px); } }
-.ln-qveil.closing .ln-qbox.is-floating > .ln-qtop { opacity: 0; transition: opacity var(--sienna-dur-fast); }
+.ln-qveil:not(.show) .ln-qbox.is-floating > .ln-qtop { opacity: 0; transition: opacity var(--sienna-dur-fast); }
 @media (max-width: 720px) {
   .ln-qbox { padding: var(--sienna-space-3) var(--sienna-space-4) var(--sienna-space-1);
     width: min(560px, calc(100vw - var(--sienna-space-10))); }
@@ -96,7 +98,7 @@ export function showWebGLError(err) {
   paperSurface(card, { elevation: 'lift' });
 }
 
-export function createLiner({ music, onQueueOpen = null, onQueueCovers = null, onQueueClose = null, getDrawerPos = null, onPickQueue = null } = {}) {
+export function createLiner({ music, onQueueOpen = null, onQueueCovers = null, onQueueClose = null, getDrawerPos = null, drawerSleeves = null, onPickQueue = null } = {}) {
   injectTokens();
   if (!document.getElementById('ln-css')) {
     const st = document.createElement('style'); st.id = 'ln-css'; st.textContent = CSS; document.head.appendChild(st);
@@ -180,6 +182,10 @@ export function createLiner({ music, onQueueOpen = null, onQueueCovers = null, o
     return { x: innerWidth * 0.16, y: innerHeight * 0.80, size: Math.min(innerWidth, innerHeight) * 0.16 };
   }
 
+  // the same records lying in the drawer, for the carousel to lift out (suitcase/tray.js sleevesOn)
+  let pile = null;
+  const sleevesIn = () => (pile ??= drawerSleeves?.() ?? null);
+
   // the carousel floats on the dimmed shop; the list sits on a card
   function setFloating(on) {
     qBox.classList.toggle('is-floating', on);
@@ -222,7 +228,7 @@ export function createLiner({ music, onQueueOpen = null, onQueueCovers = null, o
     } else if (picking) after(MOTION.dur.mid + 60);     // the picked record leaves; the others just fade
     else {
       // the sleeves go back into the drawer, then it shuts
-      queueCarousel.leave({ origin: drawerOrigin }).then(() => { if (run === closeRun) after(calm.matches ? MOTION.dur.fast : 40); });
+      queueCarousel.leave({ origin: drawerOrigin, sleeves: sleevesIn() }).then(() => { if (run === closeRun) after(calm.matches ? MOTION.dur.fast : 40); });
     }
   }
 
@@ -349,7 +355,7 @@ export function createLiner({ music, onQueueOpen = null, onQueueCovers = null, o
       setFloating(true);
       queueCarousel.setItems(renderedItems, 'Up next', { index: Math.max(0, preferred < 0 ? selectedIdx : preferred) });
       applySelectedToDom(selectedIdx);
-      if (animate) queueCarousel.enter({ origin: drawerOrigin, notBefore: drawerOpenedAt + 170 });
+      if (animate) queueCarousel.enter({ origin: drawerOrigin, sleeves: sleevesIn(), notBefore: drawerOpenedAt + 260 });
       if ((animate && (focused === queueOpener || focused === document.body)) || queueList.el.contains(focused)) {
         queueCarousel.listboxEl.focus({ preventScroll: true });
       }
@@ -444,7 +450,7 @@ export function createLiner({ music, onQueueOpen = null, onQueueCovers = null, o
     const showStack = !covers;
     const openDrawer = showStack || !calm.matches;
     const itemsPromise = music.queue?.().catch(() => []) ?? Promise.resolve([]);
-    if (openDrawer) onQueueOpen?.({ showStack });
+    if (openDrawer) onQueueOpen?.({ showStack, sleeves: covers ? DRAWER_SLEEVES : 0 });
     drawerOpenedAt = performance.now();
     setLamp(drawerOrigin());
 

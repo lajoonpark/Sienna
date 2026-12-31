@@ -45,7 +45,7 @@ for (const at of stations) {
     await page.waitForTimeout(FAST ? 1500 : 6000);
     await page.mouse.move(x, y);
     await page.mouse.move(x + 1, y);
-    const k = await page.waitForFunction(() => { const c = window.__siennaDebug.rack.core; return c.hovered >= 0 ? c.hovered : false; }, null, { timeout: 10000, polling: 50 }).then((h) => h.jsonValue()).catch(() => null);
+    const k = await page.waitForFunction(() => { const c = window.__siennaDebug.rack.core; return c.hovered >= 0 ? { k: c.hovered } : false; }, null, { timeout: 10000, polling: 50 }).then(async (h) => (await h.jsonValue()).k).catch(() => null);
     if (k === null) { console.log(`st${at} at ${x | 0},${y | 0}: no hover`); continue; }
     const measure = () => page.evaluate(({ k, mx, my }) => {
       const d = window.__siennaDebug, cam = d.camera, s = d.rack.core.sleeves[k];
@@ -85,4 +85,4 @@ for (const at of stations) {
 console.log(`off the cursor: ${off} of ${total}`);
 await b.close();
 await server.close();
-process.exit(0);
+process.exit(off ? 1 : 0);

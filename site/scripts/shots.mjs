@@ -29,7 +29,7 @@ const SHOTS = [
   ['racks', 'shop', 'at=0&hover=6&hour=13', 0],
   ['needle', 'shop', 'at=0&hover=7&pick=0.55&hour=13', 0],
   ['carousel', 'shop', 'at=home&tray=0.9&hour=18.2', 0],
-  ['albums', 'shop', 'at=3&open=1&hour=13', 0],
+  ['albums', 'shop', 'at=3&open=1&spreadhover=2&hour=13', 0],
   ['sections', 'shop', 'at=6&hour=19.6', 0],
   ['mini', 'mini', 'hour=13', 1.4],
 ];

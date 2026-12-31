@@ -90,7 +90,7 @@ export function createDriver(frame, ghost, { handle = '__siennaDebug', onUser = 
     ghost.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     const el = downOn ?? under(x, y);
     // the kit's keys and caps light up under a cursor by :hover, which only a real one sets
-    const key = el.closest?.('.ui-key, .ui-stamp, .crate-tab') ?? null;
+    const key = el.closest?.('.ui-key, .ui-stamp') ?? null;
     if (key !== hovered) { hovered?.classList.remove('is-hover'); key?.classList.add('is-hover'); hovered = key; }
     send(el, 'pointermove');
     send(el, 'mousemove');

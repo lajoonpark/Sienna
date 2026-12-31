@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { trs, mul } from './kit.js';
 import { blk, rod, chain, fernFronds, BRASS } from './details.js';
 import { rng } from './rand.js';
+import { leaf } from './lemontree.js';
 import { glass } from './materials.js';
 import { glowMesh } from './env.js';
 
@@ -47,6 +48,52 @@ export function recordShelf(kit, M, { w, h = 2.4, levels = 4, d = 0.38, seed = 1
       x += t + 0.003;
     }
   }
+}
+
+// Fitted bookcases along a wall (wall frame M: x along it, z into the room): record shelves over each of `spans`
+// [[a, b], ...], and one long moulded head and plinth that carries on over the bay ([a, b]) left open for a rack.
+export function bookcase(kit, M, spans, { h = 3.0, bay = null, d = 0.36, seed = 1, wood = '#6b4a2e' } = {}) {
+  spans.forEach(([a, b], i) => {
+    const F = mul(M, trs((a + b) / 2, 0.1, d / 2 + 0.03));
+    recordShelf(kit, F, { w: b - a - 0.12, h: h - 0.16, levels: 8, d, seed: seed + i, wood });
+    blk(kit, M, (a + b) / 2, 0.05, d / 2 + 0.03, b - a, 0.1, d + 0.03, C.set(wood).offsetHSL(0, 0, -0.06).clone());
+  });
+  const all = bay ? [...spans, bay] : spans;
+  const a0 = Math.min(...all.map((s) => s[0])), a1 = Math.max(...all.map((s) => s[1])), mid = (a0 + a1) / 2, len = a1 - a0;
+  const pale = C.set(wood).offsetHSL(0.005, 0.02, 0.07).clone();
+  blk(kit, M, mid, h, d / 2 + 0.03, len, 0.16, d + 0.02, wood);
+  blk(kit, M, mid, h + 0.1, d / 2 + 0.05, len + 0.1, 0.07, d + 0.1, pale);
+  for (const x of new Set(all.flat())) {           // an upright at every end, up to the head
+    blk(kit, M, Math.min(a1 - 0.05, Math.max(a0 + 0.05, x)), h / 2, d / 2 + 0.035, 0.1, h, d + 0.05, pale);
+  }
+}
+
+// An iron ring of candle lamps on three chains, with the one light of a pendant() in the middle of it.
+export function chandelier(kit, M, top, hang, { ring = 0.62, n = 8 } = {}) {
+  const iron = '#2b2a2e', y = top - hang, seg = n * 2;
+  kit.disc.add(mul(M, trs(0, top - 0.02, 0, 0, 0, 0, 0.2, 0.04, 0.2)), iron);
+  chain(kit, M, [0, top, 0], [0, y + 0.75, 0], { link: 0.11, width: 0.065, wire: 0.016 });
+  for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; chain(kit, M, [0, y + 0.75, 0], [Math.cos(a) * ring, y + 0.02, Math.sin(a) * ring], { link: 0.09, width: 0.05, wire: 0.013 }); }
+  const at = (k, r = ring) => [Math.cos((k / seg) * Math.PI * 2) * r, y, Math.sin((k / seg) * Math.PI * 2) * r];
+  for (let k = 0; k < seg; k++) rod(kit, M, at(k), at(k + 1), 0.025, iron);
+  const out = [], bulbs = glass(new THREE.MeshBasicMaterial({ color: '#ffe2a8' }));
+  for (let k = 0; k < n; k++) {
+    const [x, , z] = at(k * 2);
+    kit.disc.add(mul(M, trs(x, y + 0.04, z, 0, 0, 0, 0.13, 0.02, 0.13)), BRASS);
+    kit.disc.add(mul(M, trs(x, y + 0.11, z, 0, 0, 0, 0.045, 0.13, 0.045)), '#f4ead2');
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6).scale(1, 1.5, 1), bulbs);
+    b.applyMatrix4(mul(M, trs(x, y + 0.23, z)));
+    out.push(b);
+  }
+  const halo = glowMesh('sprite', 2.4, 0.22, '#ffb85a');
+  halo.material.opacity = 0.22;
+  halo.position.set(0, y + 0.2, 0).applyMatrix4(M);
+  out.push(halo);
+  // brighter than a pendant: it hangs higher, in a green room with no other light
+  const l = new THREE.PointLight('#ffc07a', 10, 12, 1.4);
+  l.position.set(0, y - 0.05, 0).applyMatrix4(M);
+  out.push(l);
+  return out;
 }
 
 // A table with two open crates of records to flip through.
@@ -201,15 +248,34 @@ export function trailingIvy(kit, M, x0, x1, y, seed) {
 
 // Tall fiddle-leaf / olive style tree in a big pot.
 export function floorTree(kit, M, height, seed) {
-  const r = rng(seed);
+  const r = rng(seed), bark = '#6b4a2c';
   kit.pot.add(mul(M, trs(0, 0.3, 0, 0, 0, 0, 0.6, 0.6, 0.6)), ['#c4673d', '#e0d6c4', '#4a4a52'][Math.floor(r() * 3)]);
-  rod(kit, M, [0, 0.55, 0], [0.05, height, 0], 0.04, '#6b4a2c');
-  for (let i = 0; i < 60; i++) {
-    const a = r() * Math.PI * 2;
-    const y = height * (0.45 + r() * 0.6);
-    const rad = 0.2 + r() * 0.45;
-    kit.leaf.add(mul(M, trs(Math.cos(a) * rad, y, Math.sin(a) * rad, r() * 1.5, a, r() * 0.8, 0.36, 0.08, 0.26)), C.setHSL(0.27 + r() * 0.06, 0.45, 0.26 + r() * 0.16).clone());
+  kit.disc.add(mul(M, trs(0, 0.595, 0, 0, 0, 0, 0.53, 0.02, 0.53)), '#4a3526');
+  // the stem: a slow bend, thinner as it goes up
+  const lean = r() * Math.PI * 2, bow = 0.05 + r() * 0.05, top = height * 0.96;
+  const stem = (t) => [Math.cos(lean + t * 2) * bow * t * 2, 0.55 + (top - 0.55) * t, Math.sin(lean + t * 2) * bow * t * 2];
+  for (let i = 0; i < 6; i++) rod(kit, M, stem(i / 6), stem((i + 1) / 6), 0.042 - i * 0.004, bark, 'rod');
+  // big glossy leaves on short stalks, alternating along branches that leave the stem in a spiral, lighter and
+  // more upright towards the top
+  // (their faces turned outward as much as up, so from across the room you see leaves and not their edges)
+  const leaves = (at, dir, out, len, high) => {
+    const lit = Math.min(1, high * 0.7 + r() * 0.4);
+    leaf(kit, M, at, dir, [out[0] + (r() - 0.5) * 0.7, 0.45 + r() * 0.4, out[2] + (r() - 0.5) * 0.7], len, len * 0.7, C.setHSL(0.31 - lit * 0.05, 0.42 + lit * 0.1, 0.2 + lit * 0.18).clone());
+  };
+  const n = Math.round(height * 4.6);
+  for (let i = 0; i < n; i++) {
+    const t = 0.3 + 0.66 * (i / (n - 1)), a = lean + i * 2.39996 + (r() - 0.5) * 0.4, from = stem(t);
+    const reach = (0.46 - 0.2 * t + r() * 0.08) * (t > 0.9 ? 0.6 : 1), rise = 0.16 + 0.25 * t;
+    const out = [Math.cos(a), 0, Math.sin(a)], on = (u) => [from[0] + out[0] * reach * u, from[1] + rise * u * (1.4 - 0.4 * u), from[2] + out[2] * reach * u];
+    rod(kit, M, from, on(0.5), 0.014, bark, 'rod');
+    rod(kit, M, on(0.5), on(1), 0.01, bark, 'rod');
+    for (let k = 0; k < 5; k++) {
+      const s = k % 2 ? 1 : -1, w = 0.75 + r() * 0.4;
+      leaves(on(0.2 + k * 0.18), [out[0] * 0.6 - out[2] * s * w, -0.35 + 0.5 * t + r() * 0.8, out[2] * 0.6 + out[0] * s * w], out, 0.31 + r() * 0.08, t);
+    }
+    leaves(on(1), [out[0], 0.3 + 0.5 * t, out[2]], out, 0.33 + r() * 0.08, t);
   }
+  for (let k = 0; k < 4; k++) { const a = lean + k * 1.7, o = [Math.cos(a), 0, Math.sin(a)]; leaves(stem(1), [o[0] * 0.6, 1, o[2] * 0.6], o, 0.32, 1); }
 }
 
 // Spiral staircase: centre pole, wedge treads, helical handrail. Rises `rise` over `turn` radians.

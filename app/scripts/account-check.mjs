@@ -4,14 +4,14 @@
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import assert from 'node:assert';
-import { outDir } from './safe.mjs';
+import { outDir, glArgs } from './safe.mjs';
 
 const out = outDir(process.argv[2], 'sienna-account-check');
 if (!out) { console.log('usage: node scripts/account-check.mjs out_dir'); process.exit(2); }
 const port = Number(process.env.SIENNA_PORT) || 5233;
 const server = await createServer({ server: { port, host: '127.0.0.1', strictPort: true }, logLevel: 'error' });
 await server.listen();
-const browser = await chromium.launch({ args: ['--use-gl=angle', `--use-angle=${process.env.SIENNA_ANGLE || (process.platform === 'darwin' ? 'metal' : 'swiftshader')}`, '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ args: glArgs() });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const errors = [];
 page.on('pageerror', (e) => { console.log('[pageerror]', e.message); errors.push(e.message); });

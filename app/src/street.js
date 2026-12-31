@@ -197,13 +197,13 @@ function row(kit, root, side, z0, z1, seed, rearLimit = Infinity) {
 
 // The Sienna shop: brick ground floor with two arched display windows and an arched door,
 // stucco above with a balcony. Faces +z at z = 0.
-function shopFront(kit, root, signFont, onLettering) {
+function shopFront(kit, root, signFont) {
   const M = frame([-PIAZZA_HALF, 0, 0], [1, 0, 0], [0, 0, 1]);
   const w = SHOP_W, cx = w / 2, h = rows(9.4);
   const top = rows(4.9);
   const pal = PALETTES.honey;
-  const door = { type: 'arch', x: cx, y: 0, w: DOOR.w, h: DOOR.h + DOOR.w / 2, ring: 0.3 };
-  const wins = [-3.0, 3.0].map((dx) => ({ type: 'arch', x: cx + dx, y: 0.55, w: 2.3, h: 3.4, ring: 0.3 }));
+  const door = { type: 'arch', x: cx, y: 0, w: DOOR.w, h: DOOR.h + DOOR.w / 2, ring: 0.3, stripe: true };
+  const wins = [-3.0, 3.0].map((dx) => ({ type: 'arch', x: cx + dx, y: 0.55, w: 2.3, h: 3.4, ring: 0.3, stripe: true }));
   const meshes = [];
   meshes.push(...brickWall(kit, M, { w, y1: top, openings: [door, ...wins], seed: 501, pal }));
   blk(kit, M, cx, top + 0.05, 0.06, w, 0.12, 0.14, '#e6d7bb');
@@ -261,12 +261,14 @@ function shopFront(kit, root, signFont, onLettering) {
     }
   }
 
-  // sign board above the door, sticker lettering in the app's cursive
-  blk(kit, M, cx, top - 0.42, 0.04, 3.6, 0.62, 0.08, '#3f6e6a');
+  // sign board above the door, sticker lettering in the app's cursive. It hangs from the balcony, clear of the
+  // stone brackets under it: on the wall they bit into its top edge.
+  const signZ = 0.46;
+  blk(kit, M, cx, top - 0.42, signZ, 3.6, 0.62, 0.08, '#3f6e6a');
+  for (const dx of [-0.75, 0.75]) rod(kit, M, [cx + dx, top - 0.13, signZ], [cx + dx, top + 0.08, signZ], 0.02, '#2b2a2e');
   const signTex = stickerTexture('Sienna', { w: 1024, h: 256, size: 200, font: signFont });
-  onLettering?.(signTex, signTex.redraw);
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 0.82), keepSharp(new THREE.MeshBasicMaterial({ map: signTex, alphaTest: 0.5 })) /* cut out, so it can flag itself sharp */);
-  sign.applyMatrix4(mul(M, trs(cx, top - 0.4, 0.1, 0, 0, -0.03)));
+  sign.applyMatrix4(mul(M, trs(cx, top - 0.4, signZ + 0.06, 0, 0, -0.03)));
   meshes.push(sign);
   // hanging blade sign: a big vinyl record on an iron bracket
   rod(kit, M, [cx + 4.95, 3.9, 0.02], [cx + 4.95, 3.9, 1.1], 0.025, '#24211f');
@@ -325,7 +327,7 @@ function shopFront(kit, root, signFont, onLettering) {
   return leaves;
 }
 
-export function buildStreet({ preview = false, signFont = '"Amatic SC", cursive', onLettering } = {}) {
+export function buildStreet({ preview = false, signFont = 'cursive' } = {}) {
   const root = new THREE.Group();
   const kit = createKit();
 
@@ -396,7 +398,7 @@ export function buildStreet({ preview = false, signFont = '"Amatic SC", cursive'
   bunting(kit, [-STREET_HALF, 5.6, 9.6], [STREET_HALF, 5.8, 9.9], 7);
   bunting(kit, [-STREET_HALF, 5.8, 15.5], [STREET_HALF, 5.6, 15.1], 8);
 
-  const leaves = shopFront(kit, root, signFont, onLettering);
+  const leaves = shopFront(kit, root, signFont);
   kit.flush(root);
   return { root, leaves };
 }
