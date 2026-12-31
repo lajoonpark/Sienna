@@ -10,7 +10,7 @@ import { cardGrain } from './paper.js';
 import { injectCrateCss } from './crate.js';
 import { icon } from './icons.js';
 import { keyButton } from './key.js';
-import { fontReady, onLettering } from '../style.js';
+import { fontReady } from '../style.js';
 
 let tipSeq = 0;
 
@@ -149,7 +149,7 @@ export function segmented(options, {
   const items = options.map((opt) => (typeof opt === 'string'
     ? { value: opt, label: opt }
     : Array.isArray(opt)
-      ? { value: opt[1], label: opt[0], font: opt[2] }
+      ? { value: opt[1], label: opt[0] }
       : { ...opt }));
 
   const el = document.createElement('div');
@@ -218,7 +218,6 @@ export function segmented(options, {
     btn.type = 'button';
     btn.className = dividers ? 'ui-seg-chip crate-tab' : 'ui-seg-chip';
     btn.setAttribute('role', itemRole);
-    if (opt.font) btn.style.fontFamily = typeof opt.font === 'string' ? opt.font : opt.font.family;
 
     const lbl = document.createElement('span');
     lbl.className = 'ui-seg-label';
@@ -253,7 +252,6 @@ export function segmented(options, {
 
   sync();
   fontReady.then(place);
-  onLettering(el, place);
 
   let ro = null;
   if (thumb && typeof ResizeObserver !== 'undefined') {

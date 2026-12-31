@@ -182,6 +182,10 @@ const SPINE_FIXED = {
 // How each station reaches the aisle. `near`: for trips inside the hall; `far`: for trips deeper in.
 // pts lead from the camera spot outwards to the aisle point named by join.
 const P = (...p) => p;
+// from the hall through the library's door (shop.js LIBRARY.door), and on into the room; and its other way out
+const LIB_DOOR = [P(4.5, 1.6, -4.1), P(5.9, 1.4, -4.1), P(7.3, 1.12, -4.45)];
+const LIB_HALL = [...LIB_DOOR].reverse().concat([P(3.0, 1.8, -4.25), P(1.6, 1.85, -4.45)]);
+const LIB_STACKS = [P(9.5, 1.05, -7.2), P(9.5, 1.05, -10.75)];
 const ATTACH = {
   table:     { near: { join: 'core', pts: [] }, far: { join: 'core', pts: [] } },
   cubby:     { near: { join: 'core', pts: [P(2.7, 1.75, -5.6), P(1.9, 1.85, -4.7)] },
@@ -196,19 +200,24 @@ const ATTACH = {
   stacks:    { near: { join: 'stacks', pts: [] }, far: { join: 'stacks', pts: [] } },
   plants:    { near: { join: 'plants', pts: [] }, far: { join: 'plants', pts: [] } },
   courtyard: { near: { join: 'court', pts: [] }, far: { join: 'court', pts: [] } },
-  libPlaylists: { near: { join: 'stacksEnd', pts: [P(9.5, 1.05, -7.2), P(9.5, 1.05, -10.75)] },
-                  far:  { join: 'stacksEnd', pts: [P(9.5, 1.05, -7.2), P(9.5, 1.05, -10.75)] } },
-  libAlbums:    { near: { join: 'stacksEnd', pts: [P(9.5, 1.05, -7.2), P(9.5, 1.05, -10.75)] },
-                  far:  { join: 'stacksEnd', pts: [P(9.5, 1.05, -7.2), P(9.5, 1.05, -10.75)] } },
+  // the library has two doors: straight into the hall (over the bin table, down past the listening corner), and
+  // the arch into the stacks for everywhere further in
+  libPlaylists: { near: { join: 'core', pts: LIB_HALL }, far: { join: 'stacksEnd', pts: LIB_STACKS } },
+  libAlbums:    { near: { join: 'core', pts: LIB_HALL }, far: { join: 'stacksEnd', pts: LIB_STACKS } },
 };
-const HALL = new Set(['home', 'table', 'cubby', 'counter', 'gallery']);
+const HALL = new Set(['home', 'table', 'cubby', 'counter', 'gallery', 'libPlaylists', 'libAlbums']); // and what opens off it
 // Straight-ish trips inside the hall or library room that need no detour through the aisle (listed one way, used both ways).
+const fromHome = [P(2.2, 1.75, -2.9), P(3.4, 1.72, -3.95), ...LIB_DOOR], fromSide = [P(3.9, 1.65, -4.5), ...LIB_DOOR.slice(1)];
 const SHORT = {
   'home|table': [],
   'home|cubby': [P(2.2, 1.75, -2.9), P(3.0, 1.7, -4.5)],               // down the free strip between bin table and armchair
   'home|counter': [P(2.2, 1.75, -2.9), P(3.0, 1.75, -4.6), P(3.2, 1.75, -6.0), P(3.95, 1.75, -6.7)],
   'home|gallery': [P(-1.4, 2.9, -4.1), P(-3.0, 4.55, -5.5)],           // rises past the stair side, over the rail
   'cubby|counter': [],
+  'home|libPlaylists': fromHome, 'home|libAlbums': fromHome,
+  'cubby|libPlaylists': fromSide, 'cubby|libAlbums': fromSide,
+  'counter|libPlaylists': [P(3.95, 1.75, -6.7), P(3.1, 1.72, -5.7), ...fromSide.slice(1)],
+  'counter|libAlbums': [P(3.95, 1.75, -6.7), P(3.1, 1.72, -5.7), ...fromSide.slice(1)],
   'libPlaylists|libAlbums': [P(9.5, 1.05, -7.0)],
 };
 

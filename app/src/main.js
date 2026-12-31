@@ -5,7 +5,7 @@ import { lampWake } from './env.js';
 import { buildShop, streetHidden, hallHidden, inHall } from './shop.js';
 import { updateLod } from './kit.js';
 import { createLightSlots } from './lightslots.js';
-import { WATERCOLOUR, FONT, onLettering } from './style.js';
+import { WATERCOLOUR, FONT } from './style.js';
 import { createWatercolour, renderOverlay } from './watercolour.js';
 import { createSky } from './sky.js';
 import { leanShadowMap } from './shadowmap.js';
@@ -17,8 +17,11 @@ import { getCover, setCoverUploader, restoreCovers, trimCovers, coverStats } fro
 import { warmUp } from './warmup.js';
 import { STATIONS, HOME, assignShelves } from './stations.js';
 import { createNav, AT_HOME, paintViews, introBars, BASE_FOV, DOOR_SWING } from './nav.js';
-import { createIndexCrate } from './suitcase/index-crate.js';
-import { createSearch } from './search.js';
+import { createShelfList } from './ui/shelf-list.js';
+import { createRoofMap } from './roof-map.js';
+import { createCity, TOWN } from './city.js';
+import { createLedgeSearch } from './ledge-search.js';
+import { onShelf } from './ledges.js';
 import { createSettingsPanel } from './settings-panel.js';
 import { createTour } from './tour.js';
 import { createCameraTilt } from './camera-tilt.js';
@@ -32,7 +35,7 @@ import { createPlayer } from './suitcase/player.js';
 import { startSong } from './suitcase.js';
 import { createSpread } from './spread.js';
 import { createCollectionList } from './collection-list.js';
-import { isLikedCollection, shouldUseCollectionList } from './collection-filter.js';
+import { isLikedCollection } from './collection-filter.js';
 import { createLiner, showWebGLError } from './liner.js';
 import { queueStackArts, queuePick } from './queue-pick.js';
 import { onOverlay } from './ui/sheet.js';
@@ -128,7 +131,7 @@ const sunShadowMap = () => leanShadowMap(renderer, sun, {
 const sky = createSky();
 scene.add(sky.dome);
 
-const street = buildStreet({ signFont: () => FONT, onLettering });
+const street = buildStreet({ signFont: FONT });
 const introLight = createIntroLight(street.root); // intro-only door spill, sun beams, grade (introlight.js)
 scene.add(street.root);
 // The street cannot be seen from the stacks, the glasshouse, the terrace or the garden (shop.js: walls all
@@ -158,7 +161,7 @@ if (flySpec) nav.freeze(flySpec.from, flySpec.to, flySpec.p);
 const pinned = params.get('cam')?.split(',').map(Number); // ?cam=x,y,z,tx,ty,tz pins the camera
 let curT = 0;
 
-// ---- music: the racks, the crate of shelves and YouTube Music (or the fake store) ----
+// ---- music: the racks, the list of shelves and YouTube Music (or the fake store) ----
 const music = createMusic();
 let player = {};
 let playingId = null;
@@ -190,11 +193,11 @@ function ensureRack(i) {
 // Lyrics (liner notes), Up next and the offline/error status banner
 const liner = createLiner({
   music,
-  onQueueOpen: ({ showStack }) => {
+  onQueueOpen: ({ showStack, sleeves }) => {
     pacer?.kick();
     suitcase.wake(4);
     const initialCovers = player?.art ? [getCover(player.art, 256).tex] : [];
-    return suitcase.openDrawer(initialCovers, { showStack });
+    return suitcase.openDrawer(initialCovers, { showStack, sleeves });
   },
   onQueueCovers: (items) => {
     const covers = queueStackArts(items).map((art) => getCover(art, 256).tex);
@@ -205,6 +208,7 @@ const liner = createLiner({
     suitcase.closeDrawer();
   },
   getDrawerPos: () => suitcase.drawerScreenPos(),
+  drawerSleeves: () => suitcase.drawerSleeves((art) => getCover(art, 256).tex),
   onPickQueue: (it, idx, from) => {
     pacer?.kick();
     const { play, queueIndex } = queuePick(it, idx);
@@ -224,19 +228,55 @@ const suitcase = createPlayer({
 // the lights go down behind any menu, left thin on the suitcase
 onOverlay((open) => { if (open) setLamp(suitcase.drawerScreenPos()); });
 // a hovered record never floats up underneath the suitcase or its caption
-// the shop's index: the shelves as divider cards in a crate beside the case, drawn in its overlay, with Restock and
-// Settings as tags on its front rail (suitcase/index-crate.js)
-const menu = createIndexCrate({ renderer, overlay: suitcase.overlay, onGo: (i) => nav.go(i), onHome: () => nav.go(AT_HOME) });
+// the names of the shelves down the right side, with Whole shop, Restock and Settings under them (ui/shelf-list.js)
+const menu = createShelfList({ canvas: renderer.domElement, still: shotMode, onGo: (i) => nav.go(i), onHome: () => nav.go(AT_HOME) });
+let city = null; // the town round it, made the first time it is looked at (city.js)
+// Whole shop: the roof comes off (roof-map.js). Made before the tour, so its Esc comes first
+const roof = createRoofMap({
+  renderer, scene, town: TOWN, stations: STATIONS, home: HOME,
+  // everything under the roof shows, with the town round it instead of the street, and without the sky's dome and the
+  // haze; the sky's light is at least a day's
+  before(day, night) {
+    if (!city) {   // (first: if it cannot be made, nothing has been changed yet)
+      city = createCity();
+      scene.traverse((o) => { if (o.isLight) o.layers.enable(TOWN); });   // the same lights on it: the same shaders
+    }
+    const { hall } = shop.userData, { fog } = scene;
+    const was = [street.root.visible, hall?.visible, sky.dome.visible, fog.near, fog.far, hemi.intensity, sun.intensity];
+    street.root.visible = sky.dome.visible = false;
+    if (hall) hall.visible = true;
+    city.night(night);
+    scene.add(city.root);
+    fog.near = 1e3; fog.far = 1e4;
+    hemi.intensity = Math.max(day, hemi.intensity) * (night ? 1 : 1.25);
+    sun.intensity = 0;   // through the windows of a shop with no roof it is only patches from nowhere
+    return () => {
+      scene.remove(city.root);
+      [street.root.visible, , sky.dome.visible, fog.near, fog.far, hemi.intensity, sun.intensity] = was;
+      if (hall) hall.visible = was[1];
+    };
+  },
+  onGo: (i) => nav.jump(i),
+  // the racks' covers are painted a few at a time: the plan is drawn again once they are all in
+  settled: () => Promise.all(racks.map((r) => r?.ready())),
+  onTool: (id) => tool(id),
+  onOpen: () => { spread.close({ away: true }); collectionList.close(); },
+  onChange: () => pacer?.kick(),
+});
 // heading to a rack: make its hover covers while the camera flies (see prewarm in racks/common.js)
 function warm() { if (nav.at !== AT_HOME) racks[nav.at]?.prewarm((tex) => renderer.initTexture(tex)); }
-// pressing an album or playlist record fans its songs out in front of you (src/spread.js); a song or the red
-// play-all record flies from there to the suitcase like any picked record
+// pressing an album or playlist takes its sleeve off the rack and opens it in front of you (src/spread.js); the
+// record goes from its pocket to the suitcase like any picked record
 const spread = createSpread({
   camera,
   music,
-  onPlay: (item, disc) => { pick(item, -1, disc); if (disc) suitcase.wake(); },
+  onPlay: (item, from, cover) => {
+    startSong(music, suitcase.suitcase, item);
+    suitcase.receiveFromScreen(from, cover);
+    suitcase.wake();
+  },
 });
-// Liked music & playlists/albums with >15 songs open the searchable, filterable list view with Shuffle
+// Liked music, too long to print on a sleeve, opens the searchable list with Shuffle
 const collectionList = createCollectionList({
   music,
   onPlay: (item) => {
@@ -249,46 +289,76 @@ const collectionList = createCollectionList({
     suitcase.dispense(getCover(item.art, 512).tex);
   },
 });
-let openColSeq = 0;
-async function openCollection(item, sleeve = null) {
-  const my = ++openColSeq;
+// sleeve: the one on the rack it comes off, or null (picked in search)
+function openCollection(item, sleeve = null) {
+  pacer?.kick();
   if (isLikedCollection(item)) {
     spread.close();
     collectionList.open(item, () => music.albumSongs(item));
-    return;
-  }
-  const songs = await spread.fetch(item);
-  if (my !== openColSeq) return;
-  if (!songs.length) { pick(item, -1, null); return; }
-  if (shouldUseCollectionList(item, songs.length)) {
-    spread.close();
-    collectionList.open(item, songs);
   } else {
     collectionList.close();
-    spread.open(item, sleeve, songs);
+    spread.open(item, sleeve);
   }
 }
-nav.onChange(() => { menu.setCurrent(nav.at); warm(); spread.close(); collectionList.close(); });
+nav.onChange(() => { if (shownRecord?.index !== nav.at) letGoOfShown(); menu.setCurrent(nav.at); roof.setCurrent(nav.at); warm(); spread.close({ away: true }); collectionList.close(); });
 menu.setCurrent(nav.at);
+roof.setCurrent(nav.at);
 // the search bar (Control+Option+J by default, Settings > Shortcuts) must exist before the key handlers below are registered
-// a search pick has no sleeve: the drawer in the suitcase slides out with the record in it
-const search = createSearch({
+// (ledge-search.js: the matching records step up onto ledges, and the one you play goes to the suitcase from there)
+const onRacks = () => [...placed].filter(([i]) => racks[i]).map(([index, { title }]) => ({ index, title, items: racks[index].core.sleeves.map((s) => s.item) }));
+let pickedAt = -Infinity;
+// (a first record still on its way to the platter is not playing yet, but the next one goes after it all the same)
+async function playNext(item) {
+  for (let i = 0; !player.videoId && i < 40; i++) await new Promise((r) => setTimeout(r, 250));
+  return !!player.videoId && music.playNext(item);
+}
+const search = createLedgeSearch({
   music,
-  onPlay: (item) => { startSong(music, suitcase.suitcase, item); suitcase.dispense(getCover(item.art, 512).tex); },
+  onPlay: (item, from) => {
+    pickedAt = performance.now();
+    startSong(music, suitcase.suitcase, item);
+    suitcase.receiveFromScreen(from, getCover(item.art, 512).tex);
+    suitcase.wake();
+  },
+  onNext: (item) => (player.videoId || performance.now() - pickedAt < 10000 ? playNext(item) : null),
   onOpenCollection: (item) => openCollection(item, null),
+  whereIs: (item) => onShelf(item, onRacks()),
+  onWalk: walkTo,
+  stock: () => onRacks().flatMap((sh) => sh.items),
+  // (their keys and their search box would fight this one for the keyboard)
+  onOpen: () => { spread.close(); roof.close(); collectionList.close(); liner.close(); },
 });
-// Settings (Cmd+, or the crate's Settings tag), and Restock (the crate's Restock tag)
+// Walk there: off to that shelf, where the record is held up until you move the cursor
+let shownRecord = null;
+function walkTo({ index, record }) {
+  pacer?.kick();
+  if (nav.at !== index) nav.go(index);
+  shownRecord = { index, record };
+  hoverArg = record;
+}
+function letGoOfShown() {
+  if (!shownRecord) return;
+  shownRecord = null;
+  hoverArg = null;
+  for (const r of racks) if (r) r.forceHover = null;
+}
+// Settings (Cmd+, or its name under the shelves), and Restock
 const settingsPanel = createSettingsPanel({
   music,
   onTour: () => tour.restart(),
   onRestock: () => loadShelves({ force: true }),
   onClose: liner.restoreQueueFocusAfterSettings,
 });
-// the now-playing caption beside the case stops short of the crate in the other corner
+// the now-playing caption beside the case stops short of the names
 suitcase.keepCaptionLeftOf(() => menu.box?.left ?? null);
 menu.onLayout = () => suitcase.relayout();
-menu.onTag = (id) => (id === 'settings' ? settingsPanel.toggle() : settingsPanel.restock());
-settingsPanel.onRestockState((s) => menu.setTag('restock', s));
+const tool = (id) => {
+  if (id === 'roof') roof.open();
+  else if (id === 'settings') settingsPanel.toggle();
+  else settingsPanel.restock();
+};
+menu.onTool = tool;
+settingsPanel.onRestockState((s) => { menu.setTool('restock', s); roof.setTool('restock', s); });
 // the first-run tour (src/tour.js): paper notes in the shop once the intro reaches home on a new install
 const tour = createTour({
   music,
@@ -449,8 +519,9 @@ function placeShelves(all, { first = false, prune = false } = {}) {
   }
   const sections = [...placed.keys()].sort((a, b) => a - b);
   nav.setSections(sections);
-  menu.setSections(sections.map((i) => ({ index: i, title: placed.get(i).title })));
-  menu.setCurrent(nav.at);
+  const names = sections.map((i) => ({ index: i, title: placed.get(i).title }));
+  menu.setSections(names);
+  roof.setSections(names);
   // standing at a station whose shelf went away: back to the entrance
   if (prune && nav.at !== AT_HOME && !placed.has(nav.at) && !params.has('at') && !flySpec) nav.go(AT_HOME);
 }
@@ -654,7 +725,10 @@ if (!window.sienna || window.sienna.isDev) window.__siennaDebug = {
   spread,
   nav,
   menu,
+  roof,
   search,
+  liner,
+  collectionList,
   suitcase,
   tour,
   get stations() { return STATIONS.map((s, i) => ({ index: i, id: s.id, style: s.style, shelf: placed.get(i)?.title ?? null })); },
@@ -677,13 +751,12 @@ if (!window.sienna || window.sienna.isDev) window.__siennaDebug = {
 // ---- cursor tilt ----
 const tilt = createCameraTilt();
 let pointer = null; // normalised device coords, for picking records
-let cursorX01 = null; // 0..1 across the window, for the crate (it rises when the cursor nears its corner)
 addEventListener('pointermove', (e) => {
   pointerPx.x = e.clientX; pointerPx.y = e.clientY;
-  cursorX01 = e.clientX / innerWidth;
-  const x = cursorX01 * 2 - 1, y = (e.clientY / innerHeight) * 2 - 1;
+  const x = (e.clientX / innerWidth) * 2 - 1, y = (e.clientY / innerHeight) * 2 - 1;
   tilt.tx = THREE.MathUtils.clamp(x, -1, 1);
   tilt.ty = THREE.MathUtils.clamp(y, -1, 1);
+  if (nav.settled && !search.isOpen()) letGoOfShown();
   // words and buttons drawn over the picture do not pick records through them
   pointer = e.target === renderer.domElement ? new THREE.Vector2(x, -y) : null;
 });
@@ -697,7 +770,7 @@ const focusCam = createFocusCamera({
   hoverForced: () => hoverArg !== null,
 });
 const { focus } = focusCam;
-document.addEventListener('pointerleave', () => { pointer = null; cursorX01 = null; focus.freeze = null; });
+document.addEventListener('pointerleave', () => { pointer = null; focus.freeze = null; });
 const currentRack = () => (nav.settled && nav.at !== AT_HOME ? racks[nav.at] : null);
 // any click during the intro skips to home
 addEventListener('pointerdown', () => { if (nav.intro) nav.skipIntro(curT); });
@@ -709,11 +782,10 @@ renderer.domElement.addEventListener('click', () => {
   if (grabbed) { grabbed = false; return; }
   if (nav.intro) return;
   shadowsBusy(1.5);
-  // the album/playlist spread is out: a record or an arrow, else the click puts the records back
-  if (spread.isOpen) { spread.click(); return; }
+  if (spread.isOpen) { spread.close(); return; }   // (its veil takes the clicks; this is for the moment before)
   const rack = currentRack();
   const s = rack && rack.core.control < 0 ? rack.core.sleeves[rack.hovered] : null;
-  if (canSpread(s?.item) && !s.picking) { s.bump = 1; openCollection(s.item, s.mesh); return; }
+  if (canSpread(s?.item) && !s.picking) { s.bump = 1; openCollection(s.item, s); return; }
   if (rack?.click()) suitcase.wake();
 });
 // grab and turn a rack by hand (the spinner): press on it and drag; past a few px it is a drag, not a click
@@ -754,7 +826,7 @@ const typing = (e) => {
 const searchOpen = () => search.isOpen() || collectionList.isOpen();
 const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock']);
 addEventListener('keydown', (e) => {
-  if (typing(e) || searchOpen() || liner.isQueueCarouselOpen()) return;
+  if (typing(e) || searchOpen() || roof.isOpen || liner.isQueueCarouselOpen()) return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (nav.intro) {
     if (MODIFIER_KEYS.has(e.key)) return;
@@ -770,18 +842,18 @@ addEventListener('keydown', (e) => {
     e.preventDefault();
     nav.step(e.shiftKey ? -1 : 1);
   } else if (e.key === 'Escape') {
-    if (spread.isOpen) spread.close(); else nav.go(AT_HOME);
+    // one step back at a time: the album, the rack, and from the entrance the whole shop
+    if (spread.isOpen) spread.close(); else if (nav.at !== AT_HOME) nav.go(AT_HOME); else if (!e.repeat) roof.open();   // (held down it would lift the roof on and off)
   }
 });
 // scroll keeps its own running volume (player state lags a few hundred ms behind).
 // Scrolling down turns it down (Lajoon's ask; with macOS natural scrolling that is the finger moving down).
 let wheelVol = null, wheelIdle = 0;
 addEventListener('wheel', (e) => {
-  if (settingsPanel.isOpen() || search.isOpen() || collectionList.isOpen() || liner.isOpen()) return; // the wheel scrolls sheets/slips then, never the volume
+  if (settingsPanel.isOpen() || search.isOpen() || collectionList.isOpen() || spread.isOpen || roof.isOpen || liner.isOpen()) return; // the wheel scrolls sheets/slips then, never the volume
   // mostly sideways (trackpad swipe): a rack that turns by hand takes it, and the volume stays put
   if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-    if (spread.isOpen) spread.wheel(e.deltaX);
-    else if (currentRack()?.wheel(e.deltaX) && focus.freeze?.key >= 0) focus.freeze = null;
+    if (currentRack()?.wheel(e.deltaX) && focus.freeze?.key >= 0) focus.freeze = null;
     return;
   }
   wheelVol = Math.min(100, Math.max(0, (wheelVol ?? player.volume ?? 70) + e.deltaY * 0.05));
@@ -790,9 +862,10 @@ addEventListener('wheel', (e) => {
   wheelIdle = setTimeout(() => { wheelVol = null; }, 600);
 }, { passive: true });
 
-const lookM = new THREE.Matrix4();
+const lookM = new THREE.Matrix4(), _look = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
-const pinnedPose = pinned ? { pos: new THREE.Vector3(...pinned.slice(0, 3)), target: new THREE.Vector3(...pinned.slice(3, 6)) } : null;
+const pinPose = (a) => (a ? { pos: new THREE.Vector3(...a.slice(0, 3)), target: new THREE.Vector3(...a.slice(3, 6)) } : null);
+let pinnedPose = pinPose(pinned);
 
 let lastT = 0;
 let hoverOn = -1;
@@ -828,18 +901,18 @@ function frame(t, dtOverride, draw = true) {
   if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
   const hideStreet = streetCull && !nav.intro && streetHidden(c.pos);
   if (street.root.visible === hideStreet) street.root.visible = !hideStreet;
-  const hideHall = streetCull && !nav.intro && hallHidden(c.pos);
+  const hideHall = streetCull && !nav.intro && hallHidden(c.pos, _look.subVectors(c.target, c.pos));
   if (shop.userData.hall && shop.userData.hall.visible === hideHall) shop.userData.hall.visible = !hideHall;
   // Matrix4.lookAt uses the camera convention (looks down -z); Object3D.lookAt on a group would face the other way.
   rig.quaternion.setFromRotationMatrix(lookM.lookAt(c.pos, c.target, UP));
   for (const { pivot, side } of street.leaves) pivot.rotation.y = side * -nav.doorOpen(t) * DOOR_SWING;
   // the tilt holds while a rack record is up: turning the camera under it would slide the record across
   // the rack (keepUnderCursor keeps it on the spot where the hover began), as if the cursor were carrying
-  // it. The album spread hangs in the camera's frame, so its records ride along and the tilt keeps going.
+  // it.
   const atRack = currentRack();
   // Input can wake a frame from idle. Don't apply that whole idle gap to a fresh cursor target.
   tilt.step(dtOverride ?? Math.min(dt, 1 / 24), !spread.isOpen && (atRack?.hovered ?? -1) >= 0);
-  const rackPointer = !suitcase.over && !menu.over && !spread.isOpen && !collectionList.isOpen() ? pointer : null;
+  const rackPointer = !suitcase.over && !roof.isOpen && !spread.isOpen && !collectionList.isOpen() ? pointer : null;
   const hoverHit = focusCam.update(dt, atRack, rackPointer);
   focusCam.place();
 
@@ -857,29 +930,22 @@ function frame(t, dtOverride, draw = true) {
     rack.update(dt, camera, active ? rackPointer : null, active, focusCam.pickCamera(), rack === atRack ? hoverHit : null);
   });
   // the record the camera is on, where it is on screen now (steerClear works from it next frame)
-  const held = focusCam.held = atRack && !pinnedPose && !spread.isOpen && focus.aimed >= 0 && atRack.hovered === focus.aimed ? atRack.screenBox(camera) : null;
-  // an album or playlist under the cursor: fetch its songs now, so pressing it opens the spread at once
+  focusCam.held = atRack && !pinnedPose && !spread.isOpen && focus.aimed >= 0 && atRack.hovered === focus.aimed ? atRack.screenBox(camera) : null;
+  // an album or playlist under the cursor: fetch its songs now, so its page is printed by the time the sleeve opens
   const hovItem = currentRack()?.core.sleeves[currentRack().hovered]?.item;
   if (canSpread(hovItem)) spread.prefetch(hovItem);
-  spread.update(dt, !suitcase.over && !menu.over ? pointer : null);
 
   const ui = nav.introDone || !!pinnedPose;
   suitcase.tuck(!!currentRack() && !pinnedPose); // at a rack the case tucks down out of the records' way
   if (tour.wantsPlayer) suitcase.wake(0.5); // ...but not while the tour's note is telling you about it
   suitcase.show(ui, shotMode); // the lid flicks open the first time, when the intro reaches home
   suitcase.update(dt, t);
-  menu.show(ui, shotMode);
+  menu.show(ui);
   tour.update(ui && !pinnedPose, tilt.x, tilt.y, nav.at === AT_HOME);
   const uiTiltX = THREE.MathUtils.clamp(tilt.x - focus.yaw * 2.2, -1.2, 1.2);
   const uiTiltY = THREE.MathUtils.clamp(tilt.y + focus.pitch * 2.2, -1.2, 1.2);
-  menu.tilt(uiTiltX, uiTiltY);
   liner.tilt(uiTiltX, uiTiltY);
-  // at a station (or flying to one) the crate sinks to its top tab so the racks stay reachable; if the held-up
-  // record still overlaps it once the camera has framed it, it drops out of sight
-  const hold = held ? { l: (held.all[0] + 1) / 2 * innerWidth, r: (held.all[1] + 1) / 2 * innerWidth, t: (1 - held.all[3]) / 2 * innerHeight, b: (1 - held.all[2]) / 2 * innerHeight } : null;
-  // while paint covers the whole picture (the intro's bars, a long trip's wipe) the crate's sharp lettering stands aside
-  menu.setCovered((painter?.bars ?? 0) > 0 || (!pinnedPose && nav.wipe > 0.001 && nav.wipe < 1.999));
-  menu.update(dt, cursorX01, !pinnedPose && nav.at !== AT_HOME, hold, focus.framed);
+  menu.update(!pinnedPose && nav.at !== AT_HOME);
   if (!draw) return;
   updateLod(camera); // far squares of bricks and flagstones as plain boxes (kit.js)
   if (!params.has('allLights')) lightSlots.update(camera, dt); // ?allLights keeps every lamp on (to compare)
@@ -919,11 +985,11 @@ const tagOccluders = () => {
 };
 function updateSharpTag(ui) {
   const rack = currentRack(), core = rack?.core;
-  const covered = !ui || suitcase.over || suitcase.flying || suitcase.tray.moving || collectionList.isOpen()
+  const covered = !ui || suitcase.over || suitcase.flying || suitcase.tray.moving || collectionList.isOpen() || spread.isOpen
     || !!core?.sleeves[core.hovered]?.picking || (painter?.bars ?? 0) > 0
     || (!pinnedPose && nav.wipe > 0.001 && nav.wipe < 1.999);
   sharpTags.length = 0;
-  if (!covered) sharpTags.push(spread.tag, core?.tag);
+  if (!covered) sharpTags.push(core?.tag);
   if (sharpTag.update(camera, sharpTags, tagOccluders)) painter?.invalidate();
 }
 
@@ -976,6 +1042,7 @@ strokesIn.then(() => { streetCull = true; });
 if (shotMode) {
   // let shelves, covers and fonts arrive, then settle all animation (big dt) before the frame is captured
   const waitFor = async (cond, ms) => { const t0 = performance.now(); while (!cond() && performance.now() - t0 < ms) await new Promise((r) => setTimeout(r, 50)); };
+  window.__pin = (a) => { pinnedPose = pinPose(a); }; // [x, y, z, tx, ty, tz]: another ?cam without loading again
   window.__seek = async (t) => {
     await strokesIn;
     await waitFor(() => shelvesLoaded, 20000);
@@ -997,24 +1064,18 @@ if (shotMode) {
       suitcase.freezeFlight(Number(params.get('pick')));
       frame(t, 0.0001);
     }
-    // ?open=k: press album record k on the rack you are at (the album spread), then ?spreadpage=p turns
-    // to page p and ?spreadhover=j holds record j up (0 = play all); ?spreadt=0.4 freezes the flight out
+    // ?open=k: press album record k on the rack you are at (the album gatefold); ?spreadhover=j points at its
+    // song j (from 0); ?spreadfly=0.6 and ?spreadopen=0.4 hold it there on its way out and on its hinge
     if (params.has('open') && !spread.loaded) {
       const rack = racks[hoverOn >= 0 ? hoverOn : nav.at];
       const s = rack?.core.sleeves[Number(params.get('open'))];
       if (s) {
-        spread.open(s.item, s.mesh);
+        const at = (k) => (params.has(k) ? Number(params.get(k)) : 1);
+        spread.open(s.item, s);
         await waitFor(() => spread.loaded, 5000);
-        if (params.has('spreadpage')) spread.turnPage(Number(params.get('spreadpage')));
-        if (params.has('spreadhover')) spread.forceHover = Number(params.get('spreadhover'));
-        const ft = params.has('spreadt') ? Number(params.get('spreadt')) : null;
-        for (let k = 0; k < 400; k++) {
-          frame(t, 0.02, false);
-          if (ft !== null && spread.state.recs.every((r) => !r.out || r.t >= ft || r.delay > 0)) break;
-        }
-        if (ft !== null) for (const r of spread.state.recs) if (r.out) { r.t = ft; r.delay = 0; }
-        frame(t, 0.0001);
-        await new Promise((r) => setTimeout(r, 120));
+        spread.seek({ fly: at('spreadfly'), open: at('spreadopen'), song: params.has('spreadhover') ? Number(params.get('spreadhover')) : null });
+        frame(t, 0.02, false);
+        await new Promise((r) => setTimeout(r, 500));  // the lights go down, the record edges out
         await Promise.all(racks.map((r) => r?.ready()));
         frame(t, 0.0001);
       }
@@ -1071,8 +1132,8 @@ if (shotMode) {
     const start = performance.now() - t0 * 1000;
     pacer = createPacer({
       renderer,
-      step: (now) => { fps.tick(); frame((now - start) / 1000); watchCamera(); },
-      busy: () => nav.intro || !nav.settled || spread.busy || suitcase.flying || suitcase.tray.moving || suitcase.over || suitcase.suitcase.lidMoving || !!menu.busy,
+      step: (now) => { fps.tick(); frame((now - start) / 1000, undefined, !roof.covering); watchCamera(); },
+      busy: () => nav.intro || !nav.settled || spread.busy || suitcase.flying || suitcase.tray.moving || suitcase.over || suitcase.suitcase.lidMoving || roof.busy,
       // a spinning record on screen wants a smooth turn; otherwise only lanterns and the boil move (Brush strokes: only the ragged border boils; the older looks: all of it)
       idleFps: () => (player?.playerState === 1 && suitcase.tucked < 0.5 ? 30 : 12),
       quality,

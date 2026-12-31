@@ -4,8 +4,7 @@
 // scenes.js). Further down, the real mini player opens over a pretend desktop (minidesk.js), and the real
 // records float round the download (vinyls.js). The type, colours, keys and cards are the app's own
 // (app/src/ui/): nothing here is a copy of what the app looks like.
-import { FONTS } from '../../app/src/style.js';
-import { settings } from '../../app/src/settings.js';
+import { FONT } from '../../app/src/style.js';
 import { injectTokens } from '../../app/src/ui/tokens.js';
 import { keyButton } from '../../app/src/ui/key.js';
 import { segmented } from '../../app/src/ui/inputs.js';
@@ -26,7 +25,7 @@ injectTokens();
 // ---- the lettering: nothing is shown in a stand-in face (style.css hides the top until it is in) ----
 const fontsIn = () => root.classList.add('fonts-in');
 Promise.all([
-  document.fonts.load(`700 64px ${getComputedStyle(root).getPropertyValue('--sienna-font') || '"Amatic SC"'}`),
+  document.fonts.load(`700 64px ${FONT}`),
   document.fonts.load('400 18px Alegreya'), document.fonts.load('600 18px Alegreya'),
 ]).then(fontsIn, fontsIn);
 setTimeout(fontsIn, 1500);
@@ -64,14 +63,6 @@ function keycaps(el, name) {
   return [...el.children];
 }
 for (const el of $$('[data-keys]')) keycaps(el, el.dataset.keys);
-
-// Settings > Lettering, as in the app: the page and both frames change with it (they share the settings)
-const lettering = segmented(Object.entries(FONTS).map(([key, f]) => ({ value: key, label: f.label, font: f.family })), {
-  value: FONTS[settings.get('font')] ? settings.get('font') : 'amatic', role: 'radio', label: 'Lettering',
-  onChange: (key) => settings.set('font', key),
-});
-$('[data-lettering]').append(lettering.el);
-settings.on('font', (key) => lettering.setValue(key));
 
 // ---- download ----
 const note = $('.download .note');
@@ -154,7 +145,7 @@ function stillMode() {
 if (!live) stillMode();
 else {
   const shopQuery = new URLSearchParams();
-  for (const k of ['hour', 'font']) if (params.has(k)) shopQuery.set(k, params.get(k));
+  if (params.has('hour')) shopQuery.set('hour', params.get('hour'));
   shopFrame.src = `/shop.html${shopQuery.size ? `?${shopQuery}` : ''}`;
   shop = createDriver(shopFrame, shopGhost, {
     onUser: () => status('user'),

@@ -13,7 +13,6 @@ export const DEFAULTS = {
   maxFps: 60,           // frame-rate cap, 60 or 30 (pacer.js); 30 runs cooler on a laptop
   sharp: 'balanced',    // how many pixels the shop is drawn with: 'full', 'balanced', 'light' (quality.js)
   autoCool: true,       // draw lighter while the computer is warm or frames are slow (quality.js)
-  font: 'amatic',       // lettering, a key of FONTS in style.js (changes live, see style.js)
   fps: false,           // frame-rate readout in the corner (for perf reports)
   miniAutoClose: true,  // the mini player shuts when the cursor leaves it (after it has been inside)
   coverCarousel: true,
@@ -28,7 +27,7 @@ function load() {
     }
     const raw = JSON.parse(text || '{}');
     if (!raw || typeof raw !== 'object') return {};
-    delete raw.paint; delete raw.paintV;
+    delete raw.paint; delete raw.paintV; delete raw.font;
     return raw;
   } catch {
     return {};

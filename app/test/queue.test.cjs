@@ -445,3 +445,41 @@ test('normalizeQueue reorders fallback unshuffled playlist using movie_player pl
   assert.deepEqual(q.slice(0, 5).map((x) => x.videoId), playerOrder);
 });
 
+
+test('ytm-page.js playNext puts songs straight after the one playing, and says when it could not', async () => {
+  const code = fs.readFileSync(path.join(__dirname, '../electron/ytm-page.js'), 'utf8');
+  const row = (videoId, selected = false) => ({ playlistPanelVideoRenderer: { videoId, title: { runs: [{ text: videoId }] }, selected } });
+  let q = { items: [row('a'), row('b', true), row('c')], nextQueueItemId: 7, queueContextParams: 'ctx' };
+  let takes = true;
+  const asked = [];
+  const store = {
+    getState: () => ({ queue: q }),
+    dispatch: ({ type, payload }) => {
+      assert.equal(type, 'ADD_ITEMS');
+      if (takes) q = { ...q, items: [...q.items.slice(0, payload.index), ...payload.items, ...q.items.slice(payload.index)] };
+    },
+  };
+  const sandbox = {
+    location: { origin: 'https://music.youtube.com', search: '' }, navigator: {}, URLSearchParams, setTimeout, clearTimeout, setInterval, clearInterval,
+    document: {
+      cookie: '', getElementById: () => null, querySelectorAll: () => [], addEventListener: () => {},
+      querySelector: (sel) => (sel === 'ytmusic-player-queue' ? { queue: { store } } : null),
+    },
+    fetch: async (url, { body }) => {
+      asked.push([url, JSON.parse(body)]);
+      return { ok: true, json: async () => ({ queueDatas: JSON.parse(body).videoIds.map((id) => ({ content: row(id) })) }) };
+    },
+  };
+  sandbox.window = sandbox;
+  vm.runInNewContext(code, sandbox);
+  const ids = () => q.items.map((e) => e.playlistPanelVideoRenderer.videoId);
+  assert.equal(await sandbox.__sienna.playNext(['x', 'y']), true);
+  assert.deepEqual(ids(), ['a', 'b', 'x', 'y', 'c']);
+  assert.match(asked[0][0], /music\/get_queue/);
+  assert.equal(asked[0][1].queueInsertPosition, 'INSERT_AFTER_CURRENT_VIDEO');
+  assert.equal(asked[0][1].queueContextParams, 'ctx');
+  takes = false;
+  assert.equal(await sandbox.__sienna.playNext(['z']), false, 'the store did not take it');
+  q = { items: [] };
+  assert.equal(await sandbox.__sienna.playNext(['z']), false, 'nothing is playing');
+});

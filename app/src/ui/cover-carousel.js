@@ -2,12 +2,15 @@
 // poking out, swinging round a cylinder about the centred one. Scroll, drag, arrows or a click turn it.
 //   fullSize   fills its container, floating straight on the dimmed shop with its caption and keys
 //              under it (Up next, the mini player's Listen again). Otherwise a compact strip (search).
-// The sleeves come out of the suitcase drawer: enter({ origin }) deals them from the drawer into their
-// places, the centred one last, and its vinyl slides out as it lands; leave({ origin }) sends them back.
-// origin() gives the open drawer on screen as { x, y, size } in CSS px. Any input skips the flight.
+// The sleeves come out of the suitcase drawer: enter({ origin, sleeves }) lifts them out one by one, the
+// centred one last, and its vinyl slides out as it lands; leave() puts them back.
+// origin() gives the open drawer on screen as { x, y, size } in CSS px. sleeves (tray.js sleevesOn) are the
+// same records lying in the drawer: each one here takes over from the one there, on the spot, and hands back to
+// it on the way home. Any input skips the flight.
 import { paintedCoverURL } from '../coverpaint.js';
 import { icon } from './icons.js';
-import { followScroll, wheelPixels } from './smooth-scroll.js';
+import { wheelPixels } from './smooth-scroll.js';
+import { createGlide, landing, solveRising, wheelPlaces } from './glide.js';
 import { injectTokens } from './tokens.js';
 import { injectCrateCss, renderHints } from './crate.js';
 
@@ -30,6 +33,8 @@ const CSS = `
 .la-sleeve-face { inset: 0; display: grid; place-items: center; background: var(--sienna-paper-lo); backface-visibility: hidden; }
 .la-sleeve-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 .la-sleeve-front { transform: translateZ(calc(var(--sleeve-depth) / 2)); box-shadow: var(--sienna-shadow-rest); pointer-events: auto; }
+.la-sleeve-front::after { content: ''; position: absolute; inset: 0; background: #1c1119; opacity: var(--shade, 0); pointer-events: none;
+  transition: opacity var(--sienna-dur-fast) var(--sienna-ease-out); }
 .la-sleeve-back { transform: rotateY(180deg) translateZ(calc(var(--sleeve-depth) / 2)); }
 .la-sleeve-edge { background: var(--sienna-edge); }
 .la-sleeve-edge.top, .la-sleeve-edge.bottom { inset-inline: 0; height: var(--sleeve-depth); }
@@ -40,9 +45,20 @@ const CSS = `
   width: var(--sienna-space-6); height: var(--sienna-space-6); border-radius: 50%; display: grid; place-items: center;
   color: var(--sienna-paper); background: var(--sienna-indigo); box-shadow: 0 0 0 2px var(--sienna-paper);
   font: var(--sienna-text-sm)/1 var(--sienna-serif); transform: translateZ(calc(var(--sleeve-depth) / 2 + 1px)); }
+/* the open side, seen only where the sleeves turn in towards the middle */
+.la-sleeve-edge.mouth { display: none; inset-block: 0; right: 0; width: var(--sleeve-depth); transform: translateX(50%) rotateY(90deg);
+  background: linear-gradient(to right, var(--sienna-edge) 28%, #2b1d1a 28% 72%, var(--sienna-edge) 72%); }
+.la-full.la-horizontal .la-sleeve-edge.mouth { display: block; }
 /* the record, resting in its sleeve with its edge poking out; tucked right in while it flies */
 .la-disc { width: 91%; aspect-ratio: 1; top: 4.5%; left: 14%; transform-style: preserve-3d;
   transition: translate 460ms cubic-bezier(0.3, 1.35, 0.45, 1) 40ms; }
+/* under the cursor: a sleeve at the side comes up to meet you, the middle one offers its record */
+.la-full .la-cover { transition: scale 260ms var(--sienna-ease-out); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .la-full:not(.is-moving, .is-picking) .la-wheel:not(.is-dragging) .la-cover:not([aria-selected="true"]):hover { scale: 1.07; }
+  .la-full:not(.is-moving, .is-picking) .la-wheel:not(.is-dragging) .la-cover:not([aria-selected="true"]):hover .la-sleeve-front::after { opacity: 0; }
+  .la-full:not(.is-moving, .is-picking) .la-wheel:not(.is-dragging) .la-cover[aria-selected="true"]:hover .la-disc { translate: 9% 0; transition: translate 320ms var(--sienna-ease-out); }
+}
 .la-cover.is-flying .la-disc { translate: -13.5% 0; transition: none; }
 .la-disc-face { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; pointer-events: auto;
   box-shadow: inset 0 0 0 1px rgba(255, 238, 218, 0.22);
@@ -73,7 +89,7 @@ const CSS = `
 .la-carousel.la-full { display: grid; grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr); }
 .la-carousel.la-full[hidden] { display: none; }
 .la-full .la-wheel { grid-area: 1 / 1; isolation: isolate; }
-.la-full.la-horizontal .la-wheel { --cover-size: min(46cqw, 93cqh); }
+.la-full.la-horizontal .la-wheel { --cover-size: min(max(34cqw, 252px), 76cqh); }
 /* the upright wheel runs on down behind its caption, where the sleeve below fades away; the sleeves
    centre on the part above it */
 .la-full:not(.la-horizontal) .la-wheel { grid-area: 1 / 1 / 4 / 1; --la-under: 84px;
@@ -113,19 +129,21 @@ const CSS = `
 }
 `;
 
-const WHEEL_STEP = 100;
+const PER_PLACE = 100, PER_PLACE_FULL = 130;   // px of trackpad scroll to the next record
 const ANGLE_STEP = Math.PI / 5.6;
-const REACH = 2.65;        // how far (in places) a sleeve can be from the middle and still show
+const EYE = 3.75;          // how far the eye is, in covers (.la-stage perspective)
+const OVERRUN = 0.35;      // places the wheel gives when pulled past either end
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const lerp = (a, b, t) => a + (b - a) * t;
 let nextId = 0;
 
 // The flight between the drawer and a sleeve's place, u from 0 (in the drawer) to 1 (home).
-const IN_MS = 500, LAST_IN_MS = 580, STAGGER_MS = 64;
-const OUT_MS = 330, OUT_STAGGER_MS = 34;
+const IN_MS = 680, LAST_IN_MS = 820, STAGGER_MS = 62;
+const OUT_MS = 380, OUT_STAGGER_MS = 30;
 const ART_WAIT_MS = 360;   // how long the first sleeve waits for its painted cover
 const smooth = t => t * t * (3 - 2 * t);
-const arrive = t => 1 - (1 - t) ** 1.9;                 // quick out of the drawer, soft into place
+// it has to be picked up before it goes anywhere: slow off the pile, quick across, soft into place
+const carry = t => 1 - (1 - t ** 1.45) ** 2.7;
 const bezier = (a, b, c, d, t) => {
   const u = 1 - t;
   return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d;
@@ -158,6 +176,10 @@ export function createCoverCarousel({ onPick, onActiveChange, onBackground = nul
   }
   const horizontal = orientation === 'horizontal';
   const spatialRadius = horizontal ? 1.82 : 1.72;
+  // Up next across the whole shop stands like records in a browser: the middle one square on, the rest close
+  // together either side, turned in towards it. The others swing round a cylinder.
+  const flow = fullSize && horizontal;
+  const reach = flow ? 4.6 : 2.65;     // how far (in places) a sleeve can be from the middle and still show
   const root = document.createElement('div');
   root.className = `la-carousel ui-list ${fullSize ? 'la-full' : 'la-strip'}`;
   root.hidden = true;
@@ -194,10 +216,11 @@ export function createCoverCarousel({ onPick, onActiveChange, onBackground = nul
   let flightFrame = 0, flightRun = 0, entering = false, left = null;
   const itemArtist = item => item.subtitle || item.artist || '';
   const itemTitle = item => item.title || 'Untitled';
-  const bound = n => clamp(n, 0, Math.max(0, items.length - 1));
+  const last = () => Math.max(0, items.length - 1);
+  const bound = n => clamp(n, 0, last());
   const activeId = () => cards[active]?.id;
   const pointerAxis = e => horizontal ? e.clientX : e.clientY;
-  const motion = followScroll({ read: () => position, write: next => draw(next, motionSource), epsilon: 0.005 });
+  const motion = createGlide({ read: () => position, write: next => draw(next, motionSource) });
 
   function loadArt(i) {
     const { art: url } = items[i];
@@ -217,22 +240,41 @@ export function createCoverCarousel({ onPick, onActiveChange, onBackground = nul
   // Where sleeve i sits when the wheel is at `shown`: along it (percent of a cover), back (covers), turned.
   function slotOf(i, shown) {
     const offset = i - shown;
+    const distance = Math.abs(offset);
+    if (flow && !calm.matches) {
+      const side = Math.sign(offset), aside = Math.sin(Math.min(1, distance) * Math.PI / 2);
+      return { travel: 100 * side * (0.29 * distance + 0.6 * aside), depth: -0.55 * aside - 0.05 * distance,
+        angle: -side * aside * 1.16, distance };
+    }
     const angle = clamp(offset * ANGLE_STEP, -Math.PI / 2, Math.PI / 2);
     const travel = calm.matches ? offset * 104 : 100 * spatialRadius * Math.sin(angle);
     const depth = calm.matches ? 0 : spatialRadius * (Math.cos(angle) - 1);
-    return { travel, depth, angle, distance: Math.abs(offset) };
+    return { travel, depth, angle, distance };
   }
+
+  // Where on screen (covers from the middle) a sleeve `offset` places away stands, and back again: what is
+  // grabbed stays under the finger, though the sleeves stand closer together at the sides. Past `edge` a
+  // cylinder turns out of sight, so from there on it runs on as steeply as it got there.
+  const edge = flow ? 20 : 2;
+  function across(offset) {
+    const at = o => { const { travel, depth } = slotOf(o, 0); return travel / 100 * EYE / (EYE - depth); };
+    const o = clamp(offset, -edge, edge);
+    return at(o) + (offset - o) * (at(edge) - at(edge - 0.5)) / 0.5;
+  }
+  const placeAt = x => solveRising(across, x, -60, 60);
+
+  const shadeOf = ({ distance }) => (flow && !calm.matches ? Math.min(0.5, 0.2 * Math.min(1, distance) + 0.06 * distance) : 0);
 
   function restTransform({ travel, depth, angle }) {
     return `translate(-50%, -50%) translate${horizontal ? 'X' : 'Y'}(${travel}%)`
       + (calm.matches ? '' : ` translateZ(calc(var(--cover-size) * ${depth})) ${horizontal ? `rotateY(${angle}rad)` : `rotateX(${-angle}rad)`}`);
   }
 
-  const shownPosition = () => (calm.matches ? Math.round(position) : position);
+  const shownPosition = () => (calm.matches ? bound(Math.round(position)) : position);
 
   function draw(next, source) {
-    position = bound(next);
-    const index = Math.round(position);
+    position = clamp(next, -OVERRUN, last() + OVERRUN);
+    const index = bound(Math.round(position));
     if (index !== active && items[index]) {
       cards[active]?.setAttribute('aria-selected', 'false');
       active = index;
@@ -246,52 +288,60 @@ export function createCoverCarousel({ onPick, onActiveChange, onBackground = nul
     const shown = shownPosition();
     cards.forEach((card, i) => {
       const slot = slotOf(i, shown);
-      const outside = slot.distance > (calm.matches ? 2 : REACH);
+      const outside = slot.distance > (calm.matches ? 2 : reach);
       card.classList.toggle('is-outside', outside);
       card.style.pointerEvents = outside ? 'none' : '';
-      if (slot.distance < 3) loadArt(i);
-      if (!flights.has(i)) card.style.transform = restTransform(slot);
+      if (slot.distance < Math.ceil(reach)) loadArt(i);
+      if (flights.has(i)) return;
+      card.style.transform = restTransform(slot);
+      if (flow) card.style.setProperty('--shade', shadeOf(slot).toFixed(3));
     });
   }
 
   // ---- the flights between the drawer and the wheel ----
   function pose(i, u, f) {
     const slot = slotOf(i, shownPosition());
-    const { x0, y0, size, coverPx } = f.from;
+    const { x0, y0, size, coverPx, lie, roll } = f.from;
     const x1 = horizontal ? slot.travel / 100 * coverPx : 0;
     const y1 = horizontal ? 0 : slot.travel / 100 * coverPx;
     const z1 = slot.depth * coverPx;
-    const t = arrive(u);
+    const t = carry(u);
     const lift = coverPx * 0.5;                  // straight up out of the drawer, then down into its place
-    const x = bezier(x0, lerp(x0, x1, 0.05), lerp(x0, x1, 0.9), x1, t);
-    const y = bezier(y0, y0 - lift * 1.1, y1 - lift * 0.55, y1, t);
-    const z = z1 * t + coverPx * 0.1 * Math.sin(Math.PI * u);
+    const x = bezier(x0, lerp(x0, x1, 0.04), lerp(x0, x1, 0.9), x1, t);
+    const y = bezier(y0, y0 - lift * 1.2, y1 - lift * 0.5, y1, t);
+    const z = z1 * t + coverPx * 0.1 * Math.sin(Math.PI * t);
     // record-sized while it clears the drawer, growing as it nears its place, with a small swell on landing
-    const swell = f.homing ? 0 : 0.045 * Math.sin(Math.PI * clamp((u - 0.72) / 0.28, 0, 1));
-    const scale = lerp(size / coverPx, 1, smooth(clamp(u / 0.94, 0, 1))) + swell;
-    const lie = 68 * (1 - smooth(Math.min(1, u / 0.82)));     // lying in the drawer -> facing you
-    const spin = f.spin * (1 - arrive(u));
-    const twist = f.twist * Math.sin(Math.PI * u);
-    const turn = slot.angle * t;
+    const swell = f.homing ? 0 : 0.035 * Math.sin(Math.PI * clamp((u - 0.7) / 0.3, 0, 1));
+    const scale = lerp(size / coverPx, 1, smooth(clamp(t, 0, 1))) + swell;
+    const flat = lie * (1 - smooth(clamp((t - 0.06) / 0.78, 0, 1)));     // lying in the drawer -> facing you
+    const spin = f.spin * Math.sin(Math.PI * Math.min(1, t * 1.05));
+    const twist = f.twist * Math.sin(Math.PI * t);
+    const turn = slot.angle * smooth(t);
+    if (flow) cards[i].style.setProperty('--shade', (shadeOf(slot) * t).toFixed(3));
     return `translate(-50%, -50%) translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, ${z.toFixed(1)}px) `
+      + `rotateZ(${(roll * (1 - t)).toFixed(2)}deg) `
       + (horizontal ? `rotateY(${turn.toFixed(4)}rad) ` : `rotateX(${(-turn).toFixed(4)}rad) `)
-      + `rotateY(${twist.toFixed(2)}deg) rotateX(${lie.toFixed(2)}deg) rotateZ(${spin.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+      + `rotateY(${twist.toFixed(2)}deg) rotateX(${flat.toFixed(2)}deg) rotateZ(${spin.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
   }
 
-  // Measured as a sleeve sets off, so it leaves from wherever the drawer is by then.
-  function measure(i, origin) {
+  // Measured as a sleeve sets off (and all the way home), so it leaves from wherever the drawer is by then.
+  function measure(i, f) {
     const box = stage.getBoundingClientRect();
     const coverPx = cards[i].offsetWidth;
-    const from = origin?.() ?? { x: box.left + box.width / 2, y: box.bottom, size: coverPx * 0.25 };
-    return { x0: from.x - (box.left + box.width / 2), y0: from.y - (box.top + box.height / 2),
-      size: Math.max(24, from.size || coverPx * 0.25), coverPx };
+    const from = f.sleeves?.at(f.slot) ?? f.origin?.() ?? { x: box.left + box.width / 2, y: box.bottom, size: coverPx * 0.25 };
+    const y0 = from.y - (box.top + box.height / 2);
+    // below the middle of the view you look down on it by this much already
+    const down = Math.atan2(y0, EYE * coverPx) * 180 / Math.PI;
+    return { x0: from.x - (box.left + box.width / 2), y0, size: Math.max(24, from.size || coverPx * 0.25), coverPx,
+      lie: from.lie == null ? 68 : from.lie + down, roll: from.roll ?? 0 };
   }
 
   const syncMoving = () => root.classList.toggle('is-moving', flights.size > 0);
 
   // instant: skipped rather than landed, so the record is home at once instead of sliding out
   function settleSleeve(i, gone, instant = false) {
-    const card = cards[i];
+    const card = cards[i], f = flights.get(i);
+    f?.sleeves?.show(f.slot, gone);
     flights.delete(i);
     const disc = instant ? card.querySelector('.la-disc') : null;
     if (disc) disc.style.transition = 'none';
@@ -303,7 +353,8 @@ export function createCoverCarousel({ onPick, onActiveChange, onBackground = nul
     card.classList.toggle('is-gone', gone);
     card.style.opacity = '';
     card.style.transform = restTransform(slotOf(i, shownPosition()));
-    if (!gone && i === Math.round(position)) root.classList.remove('is-entering');
+    card.style.setProperty('--shade', shadeOf(slotOf(i, shownPosition())).toFixed(3));
+    if (!gone && i === bound(Math.round(position))) root.classList.remove('is-entering');
   }
 
   function tick() {
@@ -311,14 +362,16 @@ export function createCoverCarousel({ onPick, onActiveChange, onBackground = nul
     const time = performance.now();
     for (const [i, f] of flights) {
       if (f.start == null || time < f.start) continue;
-      f.from ??= measure(i, f.origin);
+      if (f.homing || !f.from) f.from = measure(i, f);
       const p = clamp((time - f.start) / f.duration, 0, 1);
       const u = f.homing ? f.u * (1 - p * p) : p;
       f.at = u;
       const card = cards[i];
-      card.classList.remove('is-waiting');
       card.style.transform = pose(i, u, f);
-      card.style.opacity = String(clamp(u / (f.homing ? 0.2 : 0.1), 0, 1));
+      if (f.sleeves) {
+        if (card.classList.contains('is-waiting')) f.sleeves.show(f.slot, false);   // this is it, lifted off the pile
+      } else card.style.opacity = String(clamp(u / (f.homing ? 0.2 : 0.1), 0, 1));
+      card.classList.remove('is-waiting');
       if (p >= 1) settleSleeve(i, f.homing);
     }
     syncMoving();
@@ -350,20 +403,21 @@ export function createCoverCarousel({ onPick, onActiveChange, onBackground = nul
     return true;
   }
 
-  const visibleFrom = centre => cards.map((_, i) => i).filter(i => Math.abs(i - centre) <= REACH);
+  const visibleFrom = centre => cards.map((_, i) => i).filter(i => Math.abs(i - centre) <= reach);
 
-  function enter({ origin, notBefore = 0 } = {}) {
+  function enter({ origin, sleeves = null, notBefore = 0 } = {}) {
     settle();
     for (const card of cards) card.classList.remove('is-gone');
     root.classList.remove('is-leaving');
     if (calm.matches || !origin || !items.length || root.hidden) return;
-    const centre = Math.round(position);
+    const centre = bound(Math.round(position));
     // the farthest first; the centred sleeve, the one that matters, last
     const order = visibleFrom(centre).sort((a, b) => Math.abs(b - centre) - Math.abs(a - centre) || a - b);
+    sleeves?.fill(order.map(i => items[i]));      // the top one goes first
     order.forEach((i, rank) => {
       const last = i === centre;
-      flights.set(i, { homing: false, origin, start: null, delay: rank * STAGGER_MS + (last ? 40 : 0),
-        duration: last ? LAST_IN_MS : IN_MS, spin: (i % 2 ? 1 : -1) * (14 + (rank % 3) * 8), twist: i < centre ? 20 : -20 });
+      flights.set(i, { homing: false, origin, sleeves, slot: rank, start: null, delay: rank * STAGGER_MS + (last ? 60 : 0),
+        duration: last ? LAST_IN_MS : IN_MS, spin: (i % 2 ? 1 : -1) * (5 + (rank % 3) * 3), twist: i < centre ? 16 : -16 });
       cards[i].classList.add('is-waiting', 'is-flying');
     });
     entering = true;
@@ -381,7 +435,7 @@ export function createCoverCarousel({ onPick, onActiveChange, onBackground = nul
   }
 
   // Back into the drawer, the centred sleeve first. Sleeves still on their way turn round where they are.
-  function leave({ origin } = {}) {
+  function leave({ origin, sleeves = null } = {}) {
     if (calm.matches || !origin || !items.length || root.hidden) {
       settle();
       return Promise.resolve();
@@ -389,11 +443,14 @@ export function createCoverCarousel({ onPick, onActiveChange, onBackground = nul
     dropFlights();
     const before = new Map(flights);
     flights.clear();
-    const centre = Math.round(position);
+    const centre = bound(Math.round(position));
     const going = visibleFrom(centre)
       .filter(i => !cards[i].classList.contains('is-gone') && !cards[i].classList.contains('is-waiting'))
       .sort((a, b) => Math.abs(a - centre) - Math.abs(b - centre) || a - b);
     for (const [i] of before) if (!going.includes(i)) settleSleeve(i, true, true);
+    // the first one back is the bottom of the pile
+    const slotFor = rank => going.length - 1 - rank;
+    sleeves?.fill([...going].reverse().map(i => items[i]), { lying: false });
     for (let i = 0; i < cards.length; i++) if (!going.includes(i)) cards[i].classList.add('is-gone');
     entering = false;
     root.classList.remove('is-entering');
@@ -402,8 +459,8 @@ export function createCoverCarousel({ onPick, onActiveChange, onBackground = nul
     going.forEach((i, rank) => {
       const was = before.get(i);
       const u = was?.at ?? 1;
-      flights.set(i, { homing: true, origin, u, at: u, start: time + rank * OUT_STAGGER_MS, duration: OUT_MS * Math.max(0.4, u),
-        spin: was?.spin ?? (i % 2 ? 1 : -1) * 18, twist: was?.twist ?? (i < centre ? 14 : -14), from: was?.from });
+      flights.set(i, { homing: true, origin, sleeves, slot: slotFor(rank), u, at: u, start: time + rank * OUT_STAGGER_MS, duration: OUT_MS * Math.max(0.4, u),
+        spin: was?.spin ?? (i % 2 ? 1 : -1) * 8, twist: was?.twist ?? (i < centre ? 12 : -12) });
       cards[i].classList.add('is-flying');
     });
     syncMoving();
@@ -428,7 +485,7 @@ export function createCoverCarousel({ onPick, onActiveChange, onBackground = nul
     else draw(position);
   });
 
-  function snap(next, source) {
+  function snap(next, source, throwing) {
     clearTimeout(wheelTimer);
     wheelTimer = 0;
     const to = bound(Math.round(next));
@@ -438,7 +495,7 @@ export function createCoverCarousel({ onPick, onActiveChange, onBackground = nul
       return;
     }
     motionSource = source;
-    motion.to(to);
+    motion.to(to, throwing);
   }
 
   wheel.addEventListener('wheel', e => {
@@ -451,13 +508,16 @@ export function createCoverCarousel({ onPick, onActiveChange, onBackground = nul
     clearTimeout(wheelTimer);
     const pixels = wheelPixels(delta, mode, horizontal ? wheel.clientWidth : wheel.clientHeight);
     const from = motionSource === 'wheel' ? motion.target ?? position : position;
-    const to = bound(from + pixels / WHEEL_STEP);
+    const step = wheelPlaces(pixels, fullSize ? PER_PLACE_FULL : PER_PLACE);
+    const to = bound(Number.isInteger(step) ? Math.round(from) + step : from + step);
     if (calm.matches) draw(to, 'wheel');
     else {
       motionSource = 'wheel';
       motion.to(to);
     }
-    wheelTimer = setTimeout(() => snap(to, 'wheel'), 95);
+    // a pause: on to the nearest record, or the next one if the scroll had clearly set off for it
+    const rest = to + Math.sign(step) * 0.2;
+    wheelTimer = setTimeout(() => snap(rest, 'wheel'), 130);
   }, { passive: false });
 
   wheel.addEventListener('pointerdown', e => {
@@ -466,7 +526,7 @@ export function createCoverCarousel({ onPick, onActiveChange, onBackground = nul
     if (entering && settle()) { dragged = true; return; }
     dragged = false;
     const point = pointerAxis(e);
-    drag = { id: e.pointerId, start: point, from: position, point, at: e.timeStamp, velocity: 0, moved: false };
+    drag = { id: e.pointerId, start: point, point, at: e.timeStamp, velocity: 0, moved: false, was: position };
   });
   wheel.addEventListener('pointermove', e => {
     if (!drag || drag.id !== e.pointerId) return;
@@ -474,16 +534,27 @@ export function createCoverCarousel({ onPick, onActiveChange, onBackground = nul
     if (!drag.moved) {
       if (Math.abs(point - drag.start) < 5) return;
       stopMotion();
-      drag.from = position;
+      // the sleeve under the finger is the one that follows it (bare shop: the middle one)
+      const held = document.elementFromPoint(horizontal ? drag.start : e.clientX, horizontal ? e.clientY : drag.start)?.closest?.('.la-cover');
+      drag.held = held && stage.contains(held) ? Number(held.dataset.index) : bound(Math.round(position));
+      drag.cover = cards[drag.held].offsetWidth || 1;
+      drag.start = point;
+      drag.was = position;
+      drag.home = across(drag.held - position);
       drag.moved = dragged = true;
       wheel.setPointerCapture(e.pointerId);
       wheel.classList.add('is-dragging');
     }
-    const velocity = (drag.point - point) / WHEEL_STEP / Math.max(8, e.timeStamp - drag.at);
-    drag.velocity = 0.4 * drag.velocity + 0.6 * velocity;
+    let to = drag.held - placeAt(drag.home + (point - drag.start) / drag.cover);
+    // past either end it gives a little and no more
+    const over = to < 0 ? to : to > last() ? to - last() : 0;
+    if (over) to = to - over + Math.sign(over) * OVERRUN * (1 - Math.exp(-Math.abs(over) * 1.4));
+    const velocity = (to - drag.was) / Math.max(8, e.timeStamp - drag.at) * 1000;
+    drag.velocity = 0.45 * drag.velocity + 0.55 * velocity;
+    drag.was = to;
     drag.point = point;
     drag.at = e.timeStamp;
-    draw(drag.from + (drag.start - point) / WHEEL_STEP);
+    draw(to);
   });
   function release(e) {
     if (!drag || e.pointerId !== drag.id) return;
@@ -491,8 +562,9 @@ export function createCoverCarousel({ onPick, onActiveChange, onBackground = nul
     drag = null;
     wheel.classList.remove('is-dragging');
     if (!moved) return;
-    const fling = !calm.matches && e.type === 'pointerup' && e.timeStamp - at < 85 ? clamp(velocity * 140, -3, 3) : 0;
-    snap(position + fling);
+    const v = !calm.matches && e.type === 'pointerup' && e.timeStamp - at < 85 ? velocity : 0;
+    // it keeps the speed it was let go with, and rolls on to the record that speed carries it to
+    snap(landing(position, v, last()), undefined, { v: clamp(v, -24, 24), w: Math.abs(v) > 2 ? 6 : 10 });
   }
   wheel.addEventListener('pointerup', release);
   wheel.addEventListener('pointercancel', release);
@@ -563,6 +635,7 @@ export function createCoverCarousel({ onPick, onActiveChange, onBackground = nul
   function setItems(next, label, { index = 0 } = {}) {
     stop();
     dropFlights();
+    for (const f of flights.values()) f.sleeves?.show(f.slot, false);
     flights.clear();
     finishFlights();
     root.classList.remove('is-picking', 'is-leaving');
@@ -576,7 +649,7 @@ export function createCoverCarousel({ onPick, onActiveChange, onBackground = nul
       card.setAttribute('role', 'option'); card.setAttribute('aria-selected', 'false');
       card.setAttribute('aria-label', [itemTitle(item), itemArtist(item)].filter(Boolean).join(' · '));
       card.innerHTML = `<div class="la-sleeve-face la-sleeve-back"></div>
-        <div class="la-sleeve-edge top"></div><div class="la-sleeve-edge bottom"></div><div class="la-sleeve-edge spine"></div>
+        <div class="la-sleeve-edge top"></div><div class="la-sleeve-edge bottom"></div><div class="la-sleeve-edge spine"></div><div class="la-sleeve-edge mouth"></div>
         <div class="la-disc"><div class="la-disc-face"></div><div class="la-disc-face"></div><div class="la-disc-face"></div></div>
         <div class="la-sleeve-face la-sleeve-front"></div>`;
       card.querySelector('.la-sleeve-front').appendChild(icon('album', { size: fullSize ? 32 : 22 }));
@@ -587,7 +660,7 @@ export function createCoverCarousel({ onPick, onActiveChange, onBackground = nul
   }
 
   function handleKeyDown(e, { passHorizontalEdges = false } = {}) {
-    const index = Math.round(motion.target ?? active);
+    const index = bound(Math.round(motion.target ?? active));
     let next;
     if (e.key === 'ArrowUp' || (horizontal && e.key === 'ArrowLeft')) next = index - 1;
     else if (e.key === 'ArrowDown' || (horizontal && e.key === 'ArrowRight')) next = index + 1;

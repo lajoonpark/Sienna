@@ -1,4 +1,4 @@
-// Real app (as guest, against YouTube Music): the album spread's song lists. Lists the album items on
+// Real app (as guest, against YouTube Music): the album gatefold's song lists. Lists the album items on
 // the home shelves and fetches the songs of each (window.sienna.albumSongs), plus a known album.
 //   xvfb-run -a node scripts/album-live-check.mjs [out_dir]      (SIENNA_PORT=5234)
 import { _electron as electron } from 'playwright';

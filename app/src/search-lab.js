@@ -1,11 +1,13 @@
 // Dev page for the search bar on its own: a painted wall behind it, the fake record store, and
 // counters that show whether any key leaks through to the "shop" while the bar is open.
+//   ?ledges: the shop's own search (ledge-search.js); without it, the mini player's card (search.js)
 //   npm run web, then /search-lab.html?search=lemon   (or SIENNA_PAGE=search-lab.html node scripts/shot.mjs ...)
 import './fonts.js';
 import { injectTokens } from './ui/tokens.js';
 import { rng } from './rand.js';
 import { createMusic } from './music.js';
 import { createSearch } from './search.js';
+import { createLedgeSearch } from './ledge-search.js';
 
 injectTokens();
 
@@ -33,7 +35,12 @@ window.__played = [];
 window.__leaks = [];
 // The "shop": any key that reaches here while the bar is open is a leak.
 window.addEventListener('keydown', (e) => window.__leaks.push(e.key));
-const search = createSearch({ music, onPlay: (item) => { window.__played.push(item); } });
+window.__next = [];
+window.__opened = [];
+const shared = { music, onPlay: (item) => { window.__played.push(item); }, onOpenCollection: (item) => { window.__opened.push(item); } };
+const search = new URLSearchParams(location.search).has('ledges')
+  ? createLedgeSearch({ ...shared, onNext: async (item) => { window.__next.push(item); return true; }, stock: () => window.__stock ?? [] })
+  : createSearch({ music, onPlay: shared.onPlay });
 window.__search = search;
 window.__music = music;
 window.__artLog = [];

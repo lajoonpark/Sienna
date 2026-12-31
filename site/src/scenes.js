@@ -52,14 +52,6 @@ export function createScenes(drive) {
     sc.root.updateWorldMatrix(true, true);
     return px(new a.THREE.Vector3().setFromMatrixPosition(hit.matrixWorld).project(a.suitcase.overlay.camera));
   }
-  // record i of the album spread, which hangs in the camera's own frame
-  function spreadPx(i) {
-    const a = A(), s = a.spread.state?.recs?.[i]?.slot;
-    if (!s) return null;
-    const p = a.camera.projectionMatrix.elements, w = -s.z;
-    return px({ x: (p[0] * s.x) / w, y: (p[5] * s.y) / w });
-  }
-
   // ---- the top of the page: flip through a rack, pick a record, back to the door, another rack ----
   async function attract(_, pause) {
     await tidy(pause, { skip: false });
@@ -154,15 +146,16 @@ export function createScenes(drive) {
       if (!(await hover(pause, [1, 4, 6, 2][n % 4], 850))) { await pause(1500); continue; }
       await pause(1000);
       await drive.click();
-      const fanned = () => a.spread.loaded && a.spread.state?.recs?.every((r) => !r.out || r.t > 0.95);
-      if (!(await until(pause, fanned, 7000))) { await tidy(pause); continue; }
+      if (!(await until(pause, () => a.spread.loaded && !a.spread.busy, 7000))) { await tidy(pause); continue; }
       await pause(450);
-      const out = a.spread.state.recs.map((r, i) => (r.out ? i : -1)).filter((i) => i >= 0);
-      for (const i of [out[2], out.at(-2), out[Math.min(4, out.length - 1)]]) {
-        const p = spreadPx(i);
-        if (p) { await drive.move(p.x, p.y, 680); await pause(1050); }
+      // down the page, stopping at a few songs that are on it; the last one flies to the suitcase
+      const page = drive.doc.querySelector('.gf-list').getBoundingClientRect();
+      const songs = [...drive.doc.querySelectorAll('.gf-row')].filter((r) => r.getBoundingClientRect().bottom < page.bottom - 20);
+      for (const row of [songs[1], songs.at(-1), songs[Math.min(3, songs.length - 1)]]) {
+        const r = row?.getBoundingClientRect();
+        if (r) { await drive.move(r.left + r.width * 0.35, r.top + r.height * 0.5, 680); await pause(850); }
       }
-      if (a.spread.hovered >= 0) await drive.click();          // that song flies to the suitcase, and the album goes on from it
+      if (a.spread.hovered >= 0) await drive.click();          // and the album goes on from it
       await pause(3600);
       drive.hide();
       await tidy(pause);

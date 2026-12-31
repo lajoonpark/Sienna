@@ -45,7 +45,7 @@ function appTokens() {
 export default defineConfig({
   plugins: [shippedStrokes(), appTokens()],
   resolve: {
-    dedupe: ['three', '@fontsource/alegreya', '@fontsource/amatic-sc', '@fontsource/caveat', '@fontsource/kaushan-script', '@fontsource/sriracha'],
+    dedupe: ['three', '@fontsource/alegreya', '@fontsource/caveat'],
   },
   server: { fs: { allow: [here('.'), here('../app/src')] } },
   build: {

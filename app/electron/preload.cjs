@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('sienna', {
   play: (endpoint) => ipcRenderer.invoke('ytm:play', endpoint),
   prepare: (endpoint) => ipcRenderer.invoke('ytm:prepare', endpoint),
   startPrepared: (endpoint) => ipcRenderer.invoke('ytm:startPrepared', endpoint),
+  playNext: (endpoint) => ipcRenderer.invoke('ytm:playNext', endpoint),
   command: (name, arg) => ipcRenderer.invoke('ytm:command', name, arg),
   signIn: () => ipcRenderer.invoke('ytm:signIn'),
   retry: () => ipcRenderer.invoke('ytm:retry'),

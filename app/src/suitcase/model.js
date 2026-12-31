@@ -63,6 +63,10 @@ export function setLabelMap(material, map) {
   material.emissiveMap = map;
 }
 
+// a sleeve lying in the drawer, in case units
+export const SLEEVE_SIDE = 2 * L.recordRadius + 0.06, SLEEVE_T = 0.022;
+const SLEEVE_PAPER = [216, 195, 156, 255];
+
 // ---- the record: shared by the platter and by records in flight ----
 export function createRecordKit({ sharp = false } = {}) {
   const labelFraction = L.labelRadius / L.recordRadius;
@@ -74,8 +78,14 @@ export function createRecordKit({ sharp = false } = {}) {
   const top = painted('#ffffff', { map: vinylTexture(labelFraction), sharp });
   const ringMat = painted(COL.ink, { sharp }), spindleMat = painted(COL.brassLight, { sharp });
   const fallback = fallbackLabel();
+  const sleeveGeo = new THREE.BoxGeometry(SLEEVE_SIDE, SLEEVE_T, SLEEVE_SIDE);
+  const sleeveFaceGeo = new THREE.PlaneGeometry(SLEEVE_SIDE - 0.03, SLEEVE_SIDE - 0.03).rotateX(-Math.PI / 2);
+  const sleeveMat = painted(COL.paper, { sharp });
+  const sleeveBlank = new THREE.DataTexture(new Uint8Array(SLEEVE_PAPER), 1, 1);   // plain card, until its cover is known
+  sleeveBlank.colorSpace = THREE.SRGBColorSpace;
+  sleeveBlank.needsUpdate = true;
   return {
-    fallback,
+    fallback, sleeveBlank,
     // A record at the origin, flat, label up. `cover` is any THREE.Texture.
     build(cover) {
       const group = new THREE.Group();
@@ -94,6 +104,15 @@ export function createRecordKit({ sharp = false } = {}) {
       }
       group.add(vinyl, ring, label, spindle);
       return { group, labelMat: label.material, label };
+    },
+    // A record in its sleeve, lying flat with its cover up (tray.js: the ones in the drawer).
+    buildSleeve() {
+      const card = new THREE.Mesh(sleeveGeo, sleeveMat);
+      const face = new THREE.Mesh(sleeveFaceGeo, crisp({ map: sleeveBlank }));
+      face.position.y = SLEEVE_T / 2 + 0.002;
+      card.add(face);
+      if (sharp) { card.userData.noStrokes = true; card.castShadow = card.receiveShadow = true; face.receiveShadow = true; }
+      return { group: card, faceMat: face.material };
     },
   };
 }

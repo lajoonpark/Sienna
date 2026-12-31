@@ -1,7 +1,7 @@
 import { createSheet } from './ui/sheet.js';
 import { createScrollCue } from './ui/scroll-cue.js';
 import { smoothWheel } from './ui/smooth-scroll.js';
-// Settings: the Settings tag on the crate (suitcase/index-crate.js) and Cmd+, (Ctrl+, elsewhere) tip up a crate card in the middle
+// Settings: Settings under the shelves' names (ui/shelf-list.js) and Cmd+, (Ctrl+, elsewhere) tip up a crate card in the middle
 // of the screen. Its divider tabs pick a page (Account, Look, Playback, Performance, Shortcuts, Tour,
 // About). Each setting is a row: what it is on the left, a switch (or its buttons) on the right. Changes
 // apply at once and are remembered (settings.js). Esc, the close stamp or clicking outside the card
@@ -14,7 +14,6 @@ import { smoothWheel } from './ui/smooth-scroll.js';
 //
 // Shot hook: ?settings opens it, ?settings=<page> on that page (account, look, playback, performance,
 // shortcuts, tour). With the fake store, add ?guest for the signed-out Account page.
-import { FONTS } from './style.js';
 import { injectTokens } from './ui/tokens.js';
 import { inkButton, segmented } from './ui/inputs.js';
 import { settings } from './settings.js';
@@ -78,7 +77,7 @@ const CSS = `
 
 const action = (text, onClick, danger = false) => inkButton(text, { onClick, danger });
 
-// Restock and Settings themselves are tags on the crate (suitcase/index-crate.js): they call restock() and toggle(),
+// Restock and Settings themselves stand under the shelves' names (ui/shelf-list.js): they call restock() and toggle(),
 // and the Restock tag follows its progress through onRestockState.
 export function createSettingsPanel({ music = null, onTour = null, onRestock = null, onClose = null } = {}) {
   injectTokens();
@@ -316,7 +315,7 @@ export function createSettingsPanel({ music = null, onTour = null, onRestock = n
     rows.forEach((row) => {
       const { row: rowEl, box } = makeRow(row.label, row.hint);
       page.appendChild(rowEl);
-      const chips = segmented(row.opts.map(([label, value, font]) => ({ label, value, font: font?.family })), {
+      const chips = segmented(row.opts.map(([label, value]) => ({ label, value })), {
         role: 'radio', label: row.label, value: settings.get(row.key),
         onChange: value => settings.set(row.key, value),
       });
@@ -326,8 +325,7 @@ export function createSettingsPanel({ music = null, onTour = null, onRestock = n
   }
   settingRows(addPage('look', 'Look'), [
     { key: 'covers', label: 'Cover art', hint: 'How strongly album covers are painted over.', opts: ['Off', 'Light', 'Medium', 'Heavy'].map((l, i) => [l, i]) },
-    { key: 'font', label: 'Lettering', hint: 'The handwriting on tags, signs and buttons. It changes straight away.', opts: Object.entries(FONTS).map(([k, f]) => [f.label, k, f]) },
-    { key: 'coverCarousel', label: 'Cover carousel', hint: 'Spin through Up next, Listen again and the top five search results by their covers, or keep to lists.', opts: [['Carousel', true], ['List', false]] },
+    { key: 'coverCarousel', label: 'Cover carousel', hint: 'Spin through Up next and Listen again by their covers, or keep to lists.', opts: [['Carousel', true], ['List', false]] },
   ]);
   const isMac = /Mac/.test(navigator.platform);
   const playbackPage = addPage('playback', 'Playback');
@@ -511,7 +509,7 @@ export function createSettingsPanel({ music = null, onTour = null, onRestock = n
     openNow = true;
     if (page || !current) show(page || 'account');
     else PAGES.find(x => x.id === current)?.onShow?.();
-    sheet.open();   // focus goes back to whatever had it (the crate's hidden Settings button, from the keyboard)
+    sheet.open();   // focus goes back to whatever had it (Settings in the list of shelves, from the keyboard)
     railWords[current].focus({ preventScroll: true });
     refreshLayout();
   }

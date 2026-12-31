@@ -144,6 +144,8 @@ export function createFlights({ scene, suitcase, camera, view, worldCase = false
     const S = seat();
     const a = f.s0;
     const popped = { x: a.x + 0.015, y: a.y + 0.09, d: Math.max(0.5, a.d - 0.6), ra: a.ra * 1.2 };
+    // from high in the window (the album gatefold's pocket) it pops towards you instead of out at the top
+    if (f.screenOrigin) popped.y = Math.min(popped.y, Math.max(0.5, 1 - popped.ra));
     const quat = new THREE.Quaternion();
     let rate;
     if (t < T_POP) {

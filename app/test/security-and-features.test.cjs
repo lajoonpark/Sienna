@@ -202,6 +202,13 @@ test('ytm-parse: library shelf & artist page parsing', () => {
   assert.equal(artist.name, 'Mira Sol');
   assert.equal(artist.items.length, 1);
   assert.equal(artist.items[0].play.videoId, 'vid1234');
+  assert.equal('mix' in artist, false, 'an artist without a Mix button has none');
+  // the Mix button is their own radio: it plays as it is, whichever way the page writes it
+  const button = artistRes.header.musicImmersiveHeaderRenderer;
+  button.startRadioButton = { buttonRenderer: { navigationEndpoint: { watchEndpoint: { videoId: 'vid5678', playlistId: 'RDEMabc', params: 'wAEB' } } } };
+  assert.deepEqual(parseArtistPage(artistRes).mix, { videoId: 'vid5678', playlistId: 'RDEMabc', params: 'wAEB' });
+  button.startRadioButton = { buttonRenderer: { navigationEndpoint: { watchPlaylistEndpoint: { playlistId: 'RDEMabc' } } } };
+  assert.deepEqual(parseArtistPage(artistRes).mix, { playlistId: 'RDEMabc' });
 });
 
 test('ytm-parse: playlist continuation tokens and album metadata preservation', () => {
@@ -241,8 +248,8 @@ test('ytm-parse: playlist continuation tokens and album metadata preservation', 
   assert.equal(playlistContinuation(page2), 'TOK_PAGE_3');
 });
 
-test('collection-list: filters large song lists by all, title, artist, and album, and routes >15 songs + Liked Music', async () => {
-  const { filterCollectionSongs, shouldUseCollectionList } = await import('../src/collection-filter.js');
+test('collection-list: filters large song lists by all, title, artist, and album, and knows Liked Music', async () => {
+  const { filterCollectionSongs, isLikedCollection } = await import('../src/collection-filter.js');
   const songs = Array.from({ length: 620 }, (_, i) => ({
     title: i === 412 ? 'Lemon Hours' : `Track ${i}`,
     subtitle: i === 412 ? 'Mira Sol' : i === 500 ? 'The Arches' : `Artist ${i % 25}`,
@@ -254,9 +261,8 @@ test('collection-list: filters large song lists by all, title, artist, and album
   assert.equal(filterCollectionSongs(songs, 'lemon', 'album').length, 1);
   assert.equal(filterCollectionSongs(songs, 'mira sol', 'artist').length, 1);
   assert.equal(filterCollectionSongs(songs, 'mira sol', 'title').length, 0);
-  assert.equal(shouldUseCollectionList({ kind: 'album', title: 'Short' }, 15), false);
-  assert.equal(shouldUseCollectionList({ kind: 'album', title: 'Long' }, 16), true);
-  assert.equal(shouldUseCollectionList({ kind: 'playlist', title: 'Liked music', play: { playlistId: 'LM' }, isLikedMusic: true }, 3), true);
+  assert.equal(isLikedCollection({ kind: 'album', title: 'Long' }), false);
+  assert.equal(isLikedCollection({ kind: 'playlist', title: 'Liked music', play: { playlistId: 'LM' } }), true);
 });
 
 test('stations: library room slots isolate Your Playlists & Saved Albums from Home shelves', async () => {

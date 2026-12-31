@@ -6,8 +6,8 @@
 //   4. Stamps: aria-pressed toggles, card tooltip names state & appears on keyboard focus, no title=
 //   5. List: keyboard cursor updates aria-activedescendant, Enter picks, 600-row batching (40 until scroll)
 //   6. Banners: role="status" (offline/restock) & role="alert" (error), action fires
-//   7. Performance: cache hit on same-size remount, sub-step resize paints nothing, a lettering switch
-//      re-letters every key and paints nothing, and zero rAF/timer callbacks for 2 s while idle (including open sheet)
+//   7. Performance: cache hit on same-size remount, sub-step resize paints nothing,
+//      and zero rAF/timer callbacks for 2 s while idle (including open sheet)
 //
 // Usage: node scripts/ui-lab-check.mjs [out_dir]      (SIENNA_PORT=5247)
 import { chromium } from 'playwright';
@@ -341,42 +341,6 @@ try {
   assert.ok(cachePerf.keyImages <= 1, 'a key carries no picture of its own (only the shared card grain)');
   ok('paper cache hits on remount, zero paints on sub-step resize, and keys paint nothing');
 
-  // 7c. A lettering switch re-letters every visible key, and paints nothing
-  const letterPerf = await page.evaluate(async () => {
-    const visibleKeys = () => [...document.querySelectorAll('.ui-key')].filter((b) => b.offsetWidth > 0 && b.offsetHeight > 0);
-    const before = window.__uiLab.stats().paper.paints;
-    const { settings } = await import('/src/settings.js');
-    settings.set('font', 'kaushan');
-    await new Promise((resolve) => {
-      const check = () => {
-        if (getComputedStyle(document.documentElement).getPropertyValue('--sienna-font').includes('Kaushan')) resolve();
-        else setTimeout(check, 20);
-      };
-      check();
-    });
-    await document.fonts?.ready;
-    await new Promise((r) => setTimeout(r, 150));
-    const after = window.__uiLab.stats().paper.paints;
-    const keys = visibleKeys();
-    // (the Lettering switch writes each choice in its own face, and keycaps keep the serif: neither is a .ui-key)
-    const inFace = keys.filter((b) => /Kaushan/.test(getComputedStyle(b).fontFamily)).length;
-    // Switch back to amatic for clean state
-    settings.set('font', 'amatic');
-    await new Promise((resolve) => {
-      const check = () => {
-        if (getComputedStyle(document.documentElement).getPropertyValue('--sienna-font').includes('Amatic')) resolve();
-        else setTimeout(check, 20);
-      };
-      check();
-    });
-    await new Promise((r) => setTimeout(r, 150));
-    return { visible: keys.length, inFace, paints: after - before };
-  });
-  assert.ok(letterPerf.visible > 10, 'the lab shows its keys');
-  assert.strictEqual(letterPerf.inFace, letterPerf.visible, `${letterPerf.inFace} of ${letterPerf.visible} visible keys took the new lettering`);
-  assert.strictEqual(letterPerf.paints, 0, 'a lettering switch paints nothing');
-  ok(`lettering switch re-lettered every visible key and painted nothing (${letterPerf.inFace}/${letterPerf.visible})`);
-
   // 7d. Idle check: with pointer still, zero rAF or timer callbacks run for 2 s after settling
   await wait(400);
   const idleCheck = await page.evaluate(async () => {
@@ -400,14 +364,7 @@ try {
   assert.strictEqual(idleCheck.intervals, 0, `idle page scheduled ${idleCheck.intervals} setIntervals in 2s`);
   ok('zero rAF and timer callbacks for 2 s while idle');
 
-  // Quick check of ?compare and ?sheet=1 URL flags
-  await page.goto(`http://127.0.0.1:${port}/ui-lab.html?compare`, { timeout: 60000 });
-  await page.waitForFunction(() => window.__uiLab?.ready === true, null, { timeout: 30000 });
-  await wait(200);
-  const compareCols = await page.evaluate(() => document.querySelectorAll('.lab-compare-col').length);
-  assert.strictEqual(compareCols, 4, '?compare must render 4 lettering columns');
-  await page.screenshot({ path: `${out}/compare.png`, fullPage: true });
-  ok('?compare renders 4 lettering columns cleanly');
+  // Quick check of the ?sheet=1 URL flag
 
   await page.goto(`http://127.0.0.1:${port}/ui-lab.html?sheet=1`, { timeout: 60000 });
   await page.waitForFunction(() => window.__uiLab?.ready === true, null, { timeout: 30000 });

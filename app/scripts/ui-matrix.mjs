@@ -1,13 +1,12 @@
-// Visual regression matrix: captures every 2D UI surface (and 3D tags/stickers) across all 4 letterings
-// (amatic, kaushan, sriracha, caveat) and 2 window sizes (1280x720, 1024x640), then builds one labelled
-// contact sheet PNG per lettering x size and an index.html linking them.
+// Visual regression matrix: captures every 2D UI surface (and 3D tags/stickers) in
+// 2 window sizes (1280x720, 1024x640), then builds one labelled
+// contact sheet PNG per size and an index.html linking them.
 //
 // Usage:
 //   node scripts/ui-matrix.mjs <out_dir> [surface-filter]
 //
 // Optional env:
 //   SIENNA_PORT=5261
-//   SIENNA_FONTS=amatic,kaushan,sriracha,caveat
 //   SIENNA_SIZES=1280x720,1024x640
 //   SIENNA_WC=1   (set 0 to disable oil paint)
 //   SIENNA_APP_ROOT=.../app   (capture a baseline worktree with the same harness)
@@ -23,14 +22,10 @@ const out = safeOutDir(outArg, 'sienna-ui-matrix');
 const port = Number(process.env.SIENNA_PORT) || 5261;
 
 const FONT_META = {
-  amatic: { label: 'Amatic', match: 'Amatic' },
-  kaushan: { label: 'Kaushan', match: 'Kaushan' },
-  sriracha: { label: 'Sriracha', match: 'Sriracha' },
   caveat: { label: 'Caveat', match: 'Caveat' },
 };
 
-const FONTS = (process.env.SIENNA_FONTS || 'amatic,kaushan,sriracha,caveat')
-  .split(',').map((s) => s.trim()).filter((k) => FONT_META[k]);
+const FONTS = Object.keys(FONT_META);
 const SIZES = (process.env.SIENNA_SIZES || '1280x720,1024x640')
   .split(',').map((s) => s.trim().split('x').map(Number));
 const WC_Q = process.env.SIENNA_WC === '0' ? '&wc=0' : '';
@@ -42,12 +37,11 @@ const ALL_SURFACES = [
   // Search
   'search-empty',
   'search-typing',
-  'search-songs',
-  'search-albums',
-  'search-playlists',
-  'search-artists',
+  'search-results',
+  'search-none',
+  'search-artist',
   // Collection list
-  'collection-large',
+  'gatefold-search',
   'collection-liked-filtered',
   // Queue & Lyrics
   'queue',
@@ -68,13 +62,13 @@ const ALL_SURFACES = [
   'webgl-fallback',
   // Tour (all 7 steps)
   'tour-welcome',
-  'tour-letters',
+
   'tour-smooth',
   'tour-record',
   'tour-player',
   'tour-keys',
   'tour-bye',
-  // 3D tags, rack sign & album spread stickers
+  // 3D tags, rack sign & album gatefold
   'shop-3d-tag',
   'shop-3d-spread',
   // Mini window
@@ -137,10 +131,6 @@ async function raf(page, n = 2) {
 
 async function setFontLive(page, fontKey) {
   const expected = FONT_META[fontKey].match;
-  await page.evaluate(async (key) => {
-    const { settings } = await import('/src/settings.js');
-    settings.set('font', key);
-  }, fontKey);
   await page.waitForFunction(
     (sub) => getComputedStyle(document.documentElement).getPropertyValue('--sienna-font').includes(sub),
     expected,
@@ -245,16 +235,16 @@ async function captureHomeSurfaces(page, vw, vh, fontKey, shotDir) {
     });
   }
 
-  // 3. home-restock (Restocking… on the crate's Restock tag)
+  // 3. home-restock (Restocking… on Restock's name)
   if (want.has('home-restock')) {
     await page.evaluate(() => {
       const d = window.__siennaDebug;
       window.__origShelves = d.music.shelves;
       d.music.shelves = () => new Promise((res) => { window.__resolveRestock = res; });
     });
-    await domClick(page, '.ic-tags button', 'Restock');
+    await domClick(page, '.sl-tools button', 'Restock');
     await page.waitForFunction(
-      () => [...document.querySelectorAll('.ic-tags button')].some((b) => b.textContent.includes('Restocking')),
+      () => [...document.querySelectorAll('.sl-tools button')].some((b) => b.textContent.includes('Restocking')),
       null,
       { timeout: 5000 },
     );
@@ -269,108 +259,51 @@ async function captureHomeSurfaces(page, vw, vh, fontKey, shotDir) {
     await wait(500);
   }
 
-  // 4-9. Search surfaces
-  const searchSurfaces = ['search-empty', 'search-typing', 'search-songs', 'search-albums', 'search-playlists', 'search-artists'];
-  if (wantAny(searchSurfaces)) {
+  // 4-8. Search surfaces
+  const found = (mode) => page.waitForFunction((mode) => { const s = window.__siennaDebug.search.state; return s.mode === mode && !s.stale; }, mode, { timeout: 5000 });
+  if (wantAny(['search-empty', 'search-typing', 'search-results', 'search-none', 'search-artist'])) {
     await page.evaluate(() => window.__siennaDebug.search.open());
     await wait(700);
-
-    if (want.has('search-empty')) {
-      await page.fill('.cs-input', '');
-      await wait(200);
-      await snap('search-empty');
-    }
-
+    if (want.has('search-empty')) await snap('search-empty');
     if (want.has('search-typing')) {
       await page.evaluate(() => {
-        const d = window.__siennaDebug;
-        window.__origSearch = d.music.search;
-        d.music.search = () => new Promise((res) => { window.__resolveSearch = res; });
+        const d = window.__siennaDebug, search = d.music.search;
+        d.music.search = () => new Promise((res) => { window.__resolveSearch = () => { d.music.search = search; res([]); }; });
       });
-      await page.fill('.cs-input', '');
-      await page.type('.cs-input', 'slowpoke', { delay: 10 });
-      await page.waitForFunction(() => document.querySelector('.cs .ui-list-note')?.textContent?.includes('looking'), null, { timeout: 5000 });
+      await page.type('.lg-input', 'slowpoke', { delay: 10 });
+      await found('looking');
       await wait(250);
       await snap('search-typing');
-      await page.evaluate(() => {
-        const d = window.__siennaDebug;
-        d.music.search = window.__origSearch;
-      });
-      await page.fill('.cs-input', '');
-      await page.evaluate(() => { window.__resolveSearch?.([]); });
+      await page.evaluate(() => window.__resolveSearch());
+      await page.fill('.lg-input', '');
       await wait(150);
     }
-
-    if (want.has('search-songs')) {
-      await page.locator('.cs [role="tab"]', { hasText: 'Songs' }).click();
-      await page.fill('.cs-input', '');
-      await page.fill('.cs-input', 'lemon');
-      try {
-        await page.waitForFunction(() => document.querySelectorAll('.cs .ui-list-row').length > 0, null, { timeout: 5000 });
-      } catch (error) {
-        console.error('Search fixture:', await page.evaluate(async () => ({
-          input: document.querySelector('.cs-input')?.value,
-          note: document.querySelector('.cs .ui-list-note')?.textContent,
-          rows: document.querySelectorAll('.cs .ui-list-row').length,
-          filter: document.querySelector('.cs [role="tab"][aria-selected="true"]')?.textContent,
-          originalRestored: window.__siennaDebug.music.search === window.__origSearch,
-          matches: (await window.__siennaDebug.music.search('lemon', 'songs')).length,
-        })));
-        throw error;
-      }
-      await wait(650);
-      await page.keyboard.press('ArrowDown');
-      await page.keyboard.press('ArrowDown');
-      await wait(200);
-      await snap('search-songs');
+    for (const [name, q, mode] of [['search-results', 'lemon', 'hits'], ['search-none', 'lemin lights', 'none'], ['search-artist', 'mira sol', 'hits']]) {
+      if (!want.has(name)) continue;
+      await page.fill('.lg-input', q);
+      await wait(300);
+      await found(mode);
+      if (name === 'search-artist') { await page.locator('.lg-act button', { hasText: 'Open' }).click(); await page.waitForFunction(() => window.__siennaDebug.search.state.artist); }
+      await wait(1300);
+      await snap(name);
     }
-
-    if (want.has('search-albums')) {
-      await page.locator('.cs [role="tab"]', { hasText: 'Albums' }).click();
-      await page.fill('.cs-input', 'e');
-      await page.waitForFunction(() => document.querySelectorAll('.cs .ui-list-row').length > 0, null, { timeout: 5000 });
-      await wait(650);
-      await snap('search-albums');
-    }
-
-    if (want.has('search-playlists')) {
-      await page.locator('.cs [role="tab"]', { hasText: 'Playlists' }).click();
-      await page.fill('.cs-input', 'a');
-      await page.waitForFunction(() => document.querySelectorAll('.cs .ui-list-row').length > 0, null, { timeout: 5000 });
-      await wait(650);
-      await snap('search-playlists');
-    }
-
-    if (want.has('search-artists')) {
-      await page.locator('.cs [role="tab"]', { hasText: 'Artists' }).click();
-      await page.fill('.cs-input', 'a');
-      await page.waitForFunction(() => document.querySelectorAll('.cs .ui-list-row').length > 0, null, { timeout: 5000 });
-      await wait(650);
-      await snap('search-artists');
-    }
-
-    await page.locator('.cs [role="tab"]', { hasText: 'Songs' }).click();
-    await page.fill('.cs-input', '');
+    await page.fill('.lg-input', '');
     await page.evaluate(() => window.__siennaDebug.search.close());
-    await wait(550);
+    await wait(300);
   }
 
-  // 10-11. Collection list (large album > 15 songs, and Liked music with filter)
-  if (want.has('collection-large')) {
+  // 10-11. An album from search (the gatefold), and the Liked music list with a filter
+  if (want.has('gatefold-search')) {
     await page.evaluate(() => window.__siennaDebug.search.open());
     await wait(550);
-    await page.locator('.cs [role="tab"]', { hasText: 'Albums' }).click();
-    await page.fill('.cs-input', 'Ember Gold');
-    await page.waitForFunction(() => document.querySelectorAll('.cs .ui-list-row').length > 0, null, { timeout: 5000 });
-    await wait(450);
-    await page.keyboard.press('Enter');
-    await page.waitForFunction(
-      () => document.querySelector('.cl.show') && document.querySelectorAll('.cl .ui-list-row').length > 5,
-      null,
-      { timeout: 10000 },
-    );
+    await page.fill('.lg-input', 'Ember Gold');
+    await wait(300);
+    await found('hits');
+    await page.locator('.lg-slot[data-kind="album"]').first().click();
+    await page.locator('.lg-act button', { hasText: 'Open' }).click();
+    await page.waitForFunction(() => window.__siennaDebug.spread.loaded && window.__siennaDebug.spread.state.still, null, { timeout: 10000 });
     await wait(750);
-    await snap('collection-large');
+    await snap('gatefold-search');
     await page.keyboard.press('Escape');
     await wait(550);
   }
@@ -381,15 +314,14 @@ async function captureHomeSurfaces(page, vw, vh, fontKey, shotDir) {
       const lib = await d.music.library();
       const liked = lib.shelves[0].items[0];
       window.__origSearchForLiked = d.music.search;
-      d.music.search = async (q, filter) => (q === '__liked__' ? [liked] : window.__origSearchForLiked(q, filter));
+      d.music.search = async (q, filter) => (q === '__liked__' ? (filter === 'playlists' ? [liked] : []) : window.__origSearchForLiked(q, filter));
     });
     await page.evaluate(() => window.__siennaDebug.search.open());
     await wait(550);
-    await page.locator('.cs [role="tab"]', { hasText: 'Songs' }).click();
-    await page.fill('.cs-input', '__liked__');
-    await page.waitForFunction(() => document.querySelectorAll('.cs .ui-list-row').length > 0, null, { timeout: 5000 });
-    await wait(400);
-    await page.keyboard.press('Enter');
+    await page.fill('.lg-input', '__liked__');
+    await wait(300);
+    await found('hits');
+    await page.locator('.lg-act button', { hasText: 'Open' }).click();
     await page.waitForFunction(
       () => document.querySelector('.cl.show') && document.querySelectorAll('.cl .ui-list-row').length > 5,
       null,
@@ -452,7 +384,7 @@ async function captureHomeSurfaces(page, vw, vh, fontKey, shotDir) {
   ];
   if (wantAny(settingsSurfaces)) {
     const accountName = await page.evaluate(async () => (await window.__siennaDebug.music.account()).name);
-    await domClick(page, '.ic-tags button', 'Settings');
+    await domClick(page, '.sl-tools button', 'Settings');
     await page.waitForSelector('.st-settings.show, .st-veil.show', { timeout: 10000 });
     await wait(750);
 
@@ -507,13 +439,13 @@ async function captureHomeSurfaces(page, vw, vh, fontKey, shotDir) {
   }
 
   if (want.has('banner-error')) {
-    await page.waitForFunction(() => document.querySelector('.ic-tags button')?.textContent?.trim() === 'Restock', null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => document.querySelector('.sl-tools [data-tool="restock"]')?.textContent?.trim() === 'Restock', null, { timeout: 5000 }).catch(() => {});
     await page.evaluate(() => {
       const d = window.__siennaDebug;
       window.__origShelvesErr = d.music.shelves;
       d.music.shelves = async () => { throw new Error('network error'); };
     });
-    await domClick(page, '.ic-tags button', 'Restock');
+    await domClick(page, '.sl-tools button', 'Restock');
     await page.waitForFunction(
       () => document.querySelector(':is(.ui-banner.show .ui-banner-msg, .ln-banner.show .ln-bmsg)')?.textContent?.includes('Could not reach'),
       null,
@@ -530,14 +462,14 @@ async function captureHomeSurfaces(page, vw, vh, fontKey, shotDir) {
   }
 
   if (want.has('banner-restock')) {
-    await page.waitForFunction(() => document.querySelector('.ic-tags button')?.textContent?.trim() === 'Restock', null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => document.querySelector('.sl-tools [data-tool="restock"]')?.textContent?.trim() === 'Restock', null, { timeout: 5000 }).catch(() => {});
     await page.evaluate(() => {
       const d = window.__siennaDebug;
       window.__origShelvesRestock = d.music.shelves;
       d.music.shelves = async () => { throw new Error('offline'); };
       Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
     });
-    await domClick(page, '.ic-tags button', 'Restock');
+    await domClick(page, '.sl-tools button', 'Restock');
     await page.waitForFunction(
       () => document.querySelector(':is(.ui-banner.show .ui-banner-msg, .ln-banner.show .ln-bmsg)')?.textContent?.includes('restock'),
       null,
@@ -568,7 +500,7 @@ async function captureHomeSurfaces(page, vw, vh, fontKey, shotDir) {
   }
 
   // 26-32. Tour notes (all 7 steps, deterministic .still mode so seals/letters/buttons are fully settled)
-  const tourSteps = ['tour-welcome', 'tour-letters', 'tour-smooth', 'tour-record', 'tour-player', 'tour-keys', 'tour-bye'];
+  const tourSteps = ['tour-welcome', 'tour-smooth', 'tour-record', 'tour-player', 'tour-keys', 'tour-bye'];
   if (wantAny(tourSteps)) {
     await page.evaluate(async () => {
       const d = window.__siennaDebug;
@@ -595,11 +527,6 @@ async function captureHomeSurfaces(page, vw, vh, fontKey, shotDir) {
     if (want.has('tour-welcome')) await snapTour('tour-welcome');
 
     await pressTour('Look around first');
-    await page.waitForFunction(() => window.__siennaDebug.tour.step === 'letters', null, { timeout: 5000 });
-    await wait(200);
-    if (want.has('tour-letters')) await snapTour('tour-letters');
-
-    await pressTour('Next');
     await page.waitForFunction(() => window.__siennaDebug.tour.step === 'smooth', null, { timeout: 5000 });
     await wait(200);
     if (want.has('tour-smooth')) await snapTour('tour-smooth');

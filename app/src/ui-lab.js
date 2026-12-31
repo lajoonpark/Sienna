@@ -1,15 +1,12 @@
 // Dev-only specimen lab for Sienna's Phase 2 UI kit (`app/src/ui/`).
 // Open with: npm run web, then /ui-lab.html
 // Flags:
-//   ?font=amatic|kaushan|sriracha|caveat   pin one lettering
 //   ?sheet=1                               open the Settings-like sheet on load
-//   ?compare                               4-column lettering comparison view
 import './fonts.js';
 import { rng } from './rand.js';
 import { createMusic } from './music.js';
 import { createCaption } from './controls.js';
-import { settings } from './settings.js';
-import { FONTS, LETTERING, fontReady, onLettering } from './style.js';
+import { fontReady } from './style.js';
 import {
   COLORS, TYPE, SPACE, TILT, ELEVATION, MOTION, Z, CONTRAST_PAIRS, injectTokens,
 } from './ui/tokens.js';
@@ -27,7 +24,6 @@ injectTokens();
 smoothWheel(document.scrollingElement);
 
 const params = new URLSearchParams(location.search);
-const isCompare = params.has('compare');
 const autoOpenSheet = params.get('sheet') === '1' || params.has('sheet') && params.get('sheet') !== '0';
 
 // ---- Painted Tuscan wall backdrop (painted once on load, zero per-frame work) ----
@@ -212,21 +208,6 @@ const LAB_CSS = `
 .lab-sheet-confirm-msg { font-family: var(--sienna-serif); font-size: var(--sienna-text-sm);
   color: var(--sienna-danger); font-weight: 600; margin-bottom: var(--sienna-space-2); }
 
-/* Compare mode (?compare): 4 columns, one per lettering */
-.lab-compare-wrap { max-width: 1240px !important; }
-.lab-compare-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sienna-space-3); }
-@media (max-width: 1000px) { .lab-compare-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.lab-compare-col { padding: var(--sienna-space-4); display: flex; flex-direction: column; gap: var(--sienna-space-4); }
-.lab-compare-col-head { margin: 0; font-family: var(--sienna-serif); font-size: var(--sienna-text-sm);
-  font-weight: 600; color: var(--sienna-ink-2); text-transform: uppercase; letter-spacing: .06em;
-  border-bottom: 1px solid var(--sienna-hairline); padding-bottom: var(--sienna-space-1); }
-.lab-compare-sheet-title { font-family: var(--sienna-font); font-size: var(--sienna-text-xl);
-  color: var(--sienna-indigo); line-height: 1.05; }
-.lab-compare-col .cad-tag .cap { min-width: 0; padding: var(--sienna-space-3) var(--sienna-space-4); }
-.lab-compare-col .cad-tag .meta, .lab-compare-col .cad-tag .tools { flex-wrap: wrap; }
-.lab-compare-col .ui-list-row { padding: 0 var(--sienna-space-4) 0 var(--sienna-space-4); gap: var(--sienna-space-2); }
-.lab-compare-col .ui-list-cover { width: 38px; height: 38px; }
-.lab-compare-col .ui-list-title { font-size: var(--sienna-text-md); }
 `;
 
 const labStyle = document.createElement('style');
@@ -314,103 +295,6 @@ function buildComposedTag({ variant = 'shop' } = {}) {
   return { el: wrap, caption, signInBtn: caption.el.querySelector('.ui-key') };
 }
 
-// ---- Compare mode (?compare): 4 columns, one per lettering ----
-async function buildCompareView(samples) {
-  root.classList.add('lab-compare-wrap');
-
-  // Ensure all 4 letterings are loaded before anything is measured
-  await Promise.all(
-    Object.values(FONTS).map((f) => document.fonts?.load(`34px ${f.family}`).catch(() => {})),
-  );
-
-  const head = el('header', 'lab-header');
-  const hLeft = el('div');
-  hLeft.append(
-    el('h1', 'lab-header-title', 'Lettering comparison'),
-    el('p', 'lab-header-sub', 'All four Sienna letterings side by side with Alegreya serif for small text.'),
-  );
-  const backLink = inkButton('Back to full lab', {
-    icon: 'back',
-    size: 'sm',
-    onClick: () => { location.search = ''; },
-  });
-  head.append(hLeft, backLink);
-  root.appendChild(head);
-  paperSurface(head, { seed: 3, elevation: 'rest', amp: 4, cap: 8 });
-
-  const grid = el('div', 'lab-compare-grid');
-  grid.id = 'lab-compare';
-  root.appendChild(grid);
-
-  const cols = [];
-  const entries = Object.entries(FONTS);
-  entries.forEach(([key, fontDef], colIdx) => {
-    const col = el('div', 'lab-compare-col');
-    col.dataset.font = key;
-    col.style.setProperty('--sienna-font', `${fontDef.family}, "Segoe Print", cursive`);
-    col.appendChild(el('h2', 'lab-compare-col-head', fontDef.label));
-
-    // Sheet title
-    col.appendChild(el('div', 'lab-compare-sheet-title', 'Settings — Look'));
-
-    // Keys
-    const keyRow = el('div', 'lab-row lab-row--tight');
-    const p1 = keyButton('Quick picks', { size: 'md', tone: 'ink' });
-    const p2 = keyButton('Done', { size: 'sm', tone: 'hot' });
-    keyRow.append(p1, p2);
-    col.appendChild(keyRow);
-
-    // Paper keys
-    const inkRow = el('div', 'lab-row lab-row--tight');
-    inkRow.append(
-      inkButton('Restock', { icon: 'restock', size: 'sm' }),
-      inkButton('Settings', { icon: 'settings', size: 'sm', selected: true }),
-    );
-    col.appendChild(inkRow);
-
-    // Segmented chips
-    const seg = segmented(
-      [{ value: 'songs', label: 'Songs' }, { value: 'albums', label: 'Albums' }, { value: 'artists', label: 'Artists' }],
-      { value: 'songs', role: 'tabs', label: `${fontDef.label} tabs`, seed: 41 + colIdx * 5 },
-    );
-    col.appendChild(seg.el);
-
-    // Mini list (2 rows)
-    const miniList = createList({
-      label: `${fontDef.label} sample rows`,
-      items: samples.searchSample.slice(0, 2),
-      showKind: false,
-      showNowBadge: false,
-      seed: 210 + colIdx * 7,
-    });
-    miniList.setActive(1, { scroll: false });
-    col.appendChild(miniList.el);
-
-    // Composed tag
-    const tag = buildComposedTag();
-    col.appendChild(tag.el);
-
-    grid.appendChild(col);
-    paperSurface(col, { seed: 13 + colIdx * 11, elevation: 'rest', amp: 4, cap: 8 });
-    cols.push({ key, col, keys: [p1, p2, tag.signInBtn], seg, miniList, tag });
-  });
-
-  // Repaint after layout settles so each column measures its own --sienna-font cleanly
-  await document.fonts?.ready;
-  for (const c of cols) {
-    c.seg.repaint(true);
-    c.miniList.repaint(true);
-  }
-
-  window.__uiLab = {
-    mode: 'compare',
-    ready: true,
-    leaks,
-    stats: () => ({ paper: paperStats(), list: listStats() }),
-    cols,
-  };
-}
-
 // ---- Full Lab View ----
 async function buildFullLab(samples) {
   const lab = {
@@ -423,34 +307,13 @@ async function buildFullLab(samples) {
     components: {},
   };
 
-  // ---- Header & live lettering switcher ----
+  // ---- Header ----
   const header = el('header', 'lab-header');
   const hLeft = el('div');
   hLeft.append(
     el('h1', 'lab-header-title', 'Sienna UI Kit Lab'),
     el('p', 'lab-header-sub', 'One card, one key, two voices — every shared component over a painted backdrop.'),
   );
-  const hRight = el('div', 'lab-header-controls');
-  const currentKey = Object.entries(FONTS).find(([, f]) => f === LETTERING)?.[0] ?? settings.get('font') ?? 'amatic';
-  const fontSwitcher = segmented(
-    Object.entries(FONTS).map(([k, f]) => ({ value: k, label: f.label, font: f.family })),
-    {
-      value: currentKey,
-      role: 'radio',
-      label: 'Lettering switcher',
-      seed: 101,
-      onChange: (val) => settings.set('font', val),
-    },
-  );
-  onLettering(fontSwitcher.el, () => {
-    const active = Object.entries(FONTS).find(([, f]) => f === LETTERING)?.[0];
-    if (active) fontSwitcher.setValue(active, { notify: false });
-  });
-  const compareBtn = inkButton('4-font compare', {
-    size: 'sm',
-    onClick: () => { location.search = '?compare'; },
-  });
-  hRight.append(fontSwitcher.el, compareBtn);
 
   const nav = el('nav', 'lab-nav');
   nav.setAttribute('aria-label', 'Kit sections');
@@ -472,10 +335,9 @@ async function buildFullLab(samples) {
     a.href = `#${id}`;
     nav.appendChild(a);
   }
-  header.append(hLeft, hRight, nav);
+  header.append(hLeft, nav);
   root.appendChild(header);
   paperSurface(header, { seed: 3, elevation: 'rest', amp: 4, cap: 8 });
-  lab.components.fontSwitcher = fontSwitcher;
 
   // ============================================================================
   // 1. TOKENS
@@ -1192,4 +1054,4 @@ async function buildFullLab(samples) {
   lab.ready = true;
 }
 
-loadFakeSamples().then((samples) => (isCompare ? buildCompareView(samples) : buildFullLab(samples)));
+loadFakeSamples().then((samples) => buildFullLab(samples));

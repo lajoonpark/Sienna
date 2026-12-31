@@ -512,6 +512,19 @@ function createYtm({ onState, onAccount, onStatus }) {
     return true;
   }
 
+  // Play next: a song, or the songs of an album or a playlist, go straight after the one that is playing.
+  // False when it could not be done (nothing is playing, or YouTube Music did not take them).
+  const PLAY_NEXT_MAX = 50;
+  async function playNext(item) {
+    const ep = cleanEndpoint(item);
+    const song = ep?.videoId && !cleanId(item?.browseId, 128);
+    const ids = song ? [ep.videoId] : (await albumSongs(item)).map((s) => s.videoId).filter(Boolean).slice(0, PLAY_NEXT_MAX);
+    if (!ids.length) return false;
+    stir();
+    await ready();
+    return (await js(`window.__sienna.playNext(${JSON.stringify(ids)})`).catch((e) => { console.warn('[sienna] playNext', e.message); return false; })) === true;
+  }
+
   // Volume mode on macOS: 'system' (Mac output volume) or 'app' (YouTube player volume).
   // Lighter polling: only polls osascript every 5s while Sienna is focused (never while unfocused).
   const sysVol = createSystemVolume();
@@ -750,7 +763,7 @@ function createYtm({ onState, onAccount, onStatus }) {
 
   const ipc = {
     library, search, artistSongs, playlistArt, albumSongs, lyrics, queue,
-    prepare, startPrepared, account, accounts, switchAccount, signOut,
+    prepare, startPrepared, playNext, account, accounts, switchAccount, signOut,
     retry: reloadPlayer,
     status: () => status,
     volumeMode: (mode) => (mode ? setVolumeMode(mode) : volumeMode),

@@ -76,7 +76,7 @@ try {
     b.destroy();
     b.remove();
 
-    // Restock's progress, as the crate's Restock tag hears it (onRestockState)
+    // Restock's progress, as Restock's name hears it (onRestockState)
     let calls = 0, resolveRestock;
     const panel = createSettingsPanel({ onRestock: () => { calls++; return new Promise(resolve => { resolveRestock = resolve; }); } });
     const states = [];
@@ -109,7 +109,7 @@ try {
   await page.waitForFunction(() => !!window.__seek);
   await page.evaluate(() => window.__seek(30));
   await page.waitForTimeout(500);
-  // no keys stand over the shop: the shelves, Restock and Settings are the crate's (crate-check covers it)
+  // no keys stand over the shop: the shelves, Restock and Settings are names, not keys (nav-check covers them)
   // (closed panels keep their keys in the page, see-through: only what can be seen counts)
   assert.equal(await page.locator('.ui-key').evaluateAll(keys => keys.filter((k) => {
       if (!k.getClientRects().length) return false;
@@ -117,8 +117,8 @@ try {
       const r = k.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
     }).length), 0, 'a key is over the shop');
   console.log('PASS chrome: no keys over the shop at home');
-  // to the first shelf, by the crate's (hidden) button for it
-  await page.evaluate(() => document.querySelector('.ic-shelves button').click());
+  // to the first shelf, by its name
+  await page.evaluate(() => document.querySelector('.sl-shelves [data-index="0"]').click());
   await page.evaluate(() => {
     const music = window.__siennaDebug.music, command = music.command.bind(music);
     window.__chromeCommands = [];
@@ -356,47 +356,36 @@ console.log('PASS live overlays: Search, Settings, Queue, Lyrics, collection and
     return r.left >= parent.left - 1 && r.right <= parent.right + 1;
   }));
   assert.ok(labInFlow, 'lab captions retained shop/mini screen offsets');
-  await page.goto('http://127.0.0.1:' + port + '/ui-lab.html?compare');
-  await page.waitForFunction(() => window.__uiLab?.ready);
-  assert.equal(await page.locator('.lab-compare-col .cad-tag .ui-paper').count(), 4);
-  await page.screenshot({ path: out + '/lab-real-compare.png', fullPage: true });
-  for (const width of [1280, 1024]) {
-    await page.setViewportSize({ width, height: 720 });
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'real caption overflowed compare columns');
-  }
-
   for (const [width, height] of [[1280, 720], [1024, 640]]) {
     await page.setViewportSize({ width, height });
-    for (const font of ['amatic', 'kaushan', 'sriracha', 'caveat']) {
-      await page.goto(`http://127.0.0.1:${port}/?shot=1&wc=0&at=home&font=${font}&fps=1`);
-      await page.waitForFunction(() => !!window.__seek);
-      await page.mouse.move(width / 2, height / 2);
-      await page.evaluate(() => window.__seek(30));
-      await page.waitForTimeout(300);
-      // every tab and tag of the crate inside the window, and the FPS ticket clear of the crate
-      const { tabs, tags, crate } = await page.evaluate(() => window.__siennaDebug.menu.rects());
-      const offscreen = [...tabs, ...tags].filter(t => t.left < 0 || t.top < 0 || t.right > width || t.bottom > height);
-      assert.deepEqual(offscreen.map(t => t.label), [], `crate names off screen at ${width}x${height} ${font}`);
-      const overlap = await page.locator('.fps-ticket').evaluate((ticket, c) => {
-        const r = ticket.getBoundingClientRect();
-        return r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top;
-      }, crate);
-      assert.equal(overlap, false, 'FPS overlaps the crate');
-      await page.screenshot({ path: `${out}/home-${font}-${width}x${height}.png` });
-    }
+    await page.goto(`http://127.0.0.1:${port}/?shot=1&wc=0&at=home&fps=1`);
+    await page.waitForFunction(() => !!window.__seek);
+    await page.mouse.move(width / 2, height / 2);
+    await page.evaluate(() => window.__seek(30));
+    await page.waitForTimeout(300);
+    // every name inside the window and none cut short, and the FPS ticket clear of them
+    const { names, tools } = await page.evaluate(() => window.__siennaDebug.menu.rects());
+    const offscreen = [...names, ...tools].filter(t => t.cut || t.left < 0 || t.top < 0 || t.right > width || t.bottom > height);
+    assert.deepEqual(offscreen.map(t => t.label), [], `names off screen at ${width}x${height}`);
+    const overlap = await page.locator('.fps-ticket').evaluate((ticket, c) => {
+      const r = ticket.getBoundingClientRect();
+      return c.some(n => r.left < n.right && r.right > n.left && r.top < n.bottom && r.bottom > n.top);
+    }, [...names, ...tools]);
+    assert.equal(overlap, false, 'FPS overlaps a name');
+    await page.screenshot({ path: `${out}/home-${width}x${height}.png` });
   }
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto(`http://127.0.0.1:${port}/?shot=1&wc=0&at=0&font=amatic`);
+  await page.goto(`http://127.0.0.1:${port}/?shot=1&wc=0&at=0`);
   await page.waitForFunction(() => !!window.__seek);
   await page.mouse.move(640, 300);
   await page.evaluate(async () => { await window.__seek(30); await window.__seek(32); });
   await page.waitForTimeout(300);
-  // at a station the crate sinks to its top tab, and the shelf you are at is the one lit
-  const atStation = await page.evaluate(() => window.__siennaDebug.menu.rects().tabs);
-  assert.ok(atStation.at(-1).top > 720, 'the crate does not sink at a station');
+  // at a station the names fade to their marks, and the shelf you are at is the one lit
+  const atStation = await page.evaluate(() => window.__siennaDebug.menu.rects().names);
+  assert.ok(await page.evaluate(() => window.__siennaDebug.menu.resting), 'the names do not fade at a station');
   assert.equal(atStation.filter(t => t.current).length, 1);
-  assert.equal(await page.locator('.ic-shelves button[aria-current]').count(), 1);
-  await page.screenshot({ path: `${out}/station-amatic-1280x720.png` });
+  assert.equal(await page.locator('.sl-shelves button[aria-current]').count(), 1);
+  await page.screenshot({ path: `${out}/station-1280x720.png` });
   assert.deepEqual(errors, []);
   console.log(`PASS screenshots: eight home font/size combinations and receded active station -> ${out}`);
 } finally {

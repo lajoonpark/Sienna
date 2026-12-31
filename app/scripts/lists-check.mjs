@@ -30,7 +30,7 @@ try {
     }
   });
   await page.route('**/lists-fixture.html*', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><head><script type="module" src="/src/fonts.js"></script></head><body></body></html>' }));
-  await page.goto(`http://127.0.0.1:${port}/lists-fixture.html?font=amatic`);
+  await page.goto(`http://127.0.0.1:${port}/lists-fixture.html`);
   await page.evaluate(async () => {
     const { createSearch } = await import('/src/search.js');
     const { createCollectionList } = await import('/src/collection-list.js');
@@ -263,8 +263,8 @@ try {
   const queueSheet = page.locator('.ln-qbox');
   await page.waitForFunction(() => document.querySelector('.ln-qbox').getBoundingClientRect().height > innerHeight * 0.9);
   assert.ok((await queueSheet.boundingBox()).width > page.viewportSize().width * 0.9);
-  assert.ok((await centered.boundingBox()).width > page.viewportSize().width * 0.38);
-  assert.equal(await queueWheel.evaluate(el => getComputedStyle(el).getPropertyValue('--cover-size').trim()), 'min(46cqw, 93cqh)');
+  assert.ok((await centered.boundingBox()).width > page.viewportSize().width * 0.3);
+  assert.equal(await queueWheel.evaluate(el => getComputedStyle(el).getPropertyValue('--cover-size').trim()), 'min(max(34cqw, 252px), 76cqh)');
   const queueCoverBounds = await centered.boundingBox();
   const queueCaptionBounds = await queueSheet.locator('.la-details').boundingBox();
   assert.ok(queueCaptionBounds.y >= queueCoverBounds.y + queueCoverBounds.height, 'the queue caption sits below the centered cover');

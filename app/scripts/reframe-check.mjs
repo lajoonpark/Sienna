@@ -42,7 +42,7 @@ for (const at of stations) {
         let live = 0;
         if (box) {
           const l = (box.all[0] + 1) / 2 * innerWidth, r = (box.all[1] + 1) / 2 * innerWidth, t = (1 - box.all[3]) / 2 * innerHeight, bb = (1 - box.all[2]) / 2 * innerHeight;
-          // the crate while it stands up (blockers() is empty once it has sunk out of the way)
+          // the shelves' names while they show (blockers() is empty once they have faded)
           for (const q of d.menu.blockers()) if (q.l < r && q.r > l && q.t < bb && q.b > t) live++;
         }
         out.push({ t: (f + 1) * 1000 / 60, x: c.x, y: c.y, z: c.z, h: d.rack.hovered, live });

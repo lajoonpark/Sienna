@@ -4,13 +4,16 @@
 import * as THREE from 'three';
 import { trs, mul, BRICK } from './kit.js';
 import { brickWall, plasterPanel, lunetteShape, archHole, barrelVault, voussoirs, flagstones, PALETTES } from './masonry.js';
-import { blk, rod, pottedPlant, railPlanter, bougainvillea } from './details.js';
+import { blk, rod, pottedPlant, railPlanter, bougainvillea, windowUnit, eaves } from './details.js';
 import { crateOfRecords, turntable, sofa, rug, floorLamp, floorTree } from './interior.js';
 import { cafeSet, stringLights } from './props.js';
 import { toon } from './materials.js';
+import { createTrim, rib, dado, stringCourse, framedPrint, plates, wallLamp } from './trim.js';
 import { rng } from './rand.js';
 
-export const PLASTER = '#ead6b4';
+export const PLASTER = '#f6e8cb';
+// the painted walls: sage below the cap rail everywhere, a deep green behind the racks that hang on the plaster
+export const SAGE = '#86a386', TEAL = '#68948a';
 export const PAL = PALETTES.honey;
 
 // Shared room coordinates (kept compatible with shop.js / nav.js routes).
@@ -18,7 +21,9 @@ export const LOUNGE = { y: -0.6, z0: -11, z1: -15, floorZ: -11.6, arch: { z: -13
 export const LOUNGE_VAULT = { vx: 3.3, spring: 3.0 };
 export const LOUNGE_WINDOW = { x: 0, y: 0.3, w: 2.6, h: 3.0, deep: 0.6 };
 export const STACKS = { x0: 3.8, x1: 11.8, z: -13, hw: 2, y: -0.6, spring: 4.4 };
-export const LIBRARY = { x0: 6.4, x1: 12.6, cx: 9.5, hw: 3.1, z0: -3.5, z1: -10.5, y: -0.6, spring: 3.4, arch: { x: 9.5, w: 2.4, h: 3.0 } };
+export const LIBRARY = { x0: 6.4, x1: 12.6, cx: 9.5, hw: 3.1, z0: -3.0, z1: -10.5, y: -0.6, spring: 3.4, arch: { x: 9.5, w: 2.4, h: 3.0 },
+  door: { z: -4.1, w: 1.4, top: 2.4 },                       // straight in from the hall, two steps down (top: its crown, world)
+  window: { w: 2.8, y: 0.62, h: 2.98, deep: 0.6 }, well: { z: -0.3, h: 5.6 } }; // onto a light well behind the street houses
 export const GH = { x0: 7.0, x1: 12.0, xi0: 7.2, xi1: 11.8, z0: -15.2, z1: -24, y: 1.2, sx0: 8.3, sx1: 10.7, stairEnd: -17.9, eave: 4.8, ridge: 6.4, door: { x: 9.5, w: 1.4, h: 2.5 } };
 export const GARDEN = { x0: -4.5, x1: 12.0, z0: -15.6, z1: -31, wall: 6.6, north: 7.6 };
 
@@ -55,18 +60,24 @@ export function reveal(M, o, depth, color = '#e0c9a0') {
   return m;
 }
 
-// Terracotta floor tiles over a rectangle, floor at height y.
-export function cotto(kit, x0, x1, z0, z1, seed, y = 0) {
+// Terracotta floor tiles over a rectangle, floor at height y. border: a course of cream and dark tiles by turns,
+// one tile in from the walls.
+export function cotto(kit, x0, x1, z0, z1, seed, y = 0, { border = false } = {}) {
   const r = rng(seed);
   const s = 0.4;
-  for (let z = z0; z > z1 + 0.05; z -= s) {
-    for (let x = x0; x < x1 - 0.05; x += s) {
+  const nx = Math.ceil((x1 - x0 - 0.05) / s), nz = Math.ceil((z0 - z1 - 0.05) / s);
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      const x = x0 + i * s, z = z0 - j * s;
       const w = Math.min(s, x1 - x), d = Math.min(s, z - z1);
-      const c = new THREE.Color().setHSL((12 + r() * 12) / 360, 0.45 + r() * 0.15, 0.5 + r() * 0.12);
-      kit.flag.add(trs(x + w / 2, y, z - d / 2, 0, (r() - 0.5) * 0.03, 0, w - 0.025, 0.35, d - 0.025), c);
+      const c = new THREE.Color();
+      if (border && Math.min(i, j, nx - 1 - i, nz - 1 - j) === 1) {
+        if ((i + j) % 2) c.setHSL(0.108, 0.48, 0.72 + r() * 0.05); else c.setHSL(0.035, 0.5, 0.3 + r() * 0.05);
+      } else c.setHSL((16 + r() * 8) / 360, 0.54 + r() * 0.12, 0.42 + r() * 0.1);
+      kit.flag.add(trs(x + w / 2, y, z - d / 2, 0, (r() - 0.5) * 0.03, 0, w - 0.02, 0.35, d - 0.02), c);
     }
   }
-  const under = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z0 - z1), toon('#d8c3a5'));
+  const under = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z0 - z1), toon('#c29a72'));
   under.rotation.x = -Math.PI / 2;
   under.position.set((x0 + x1) / 2, y - 0.005, (z0 + z1) / 2);
   under.receiveShadow = true;
@@ -74,48 +85,60 @@ export function cotto(kit, x0, x1, z0, z1, seed, y = 0) {
 }
 
 // An end wall of a vault in frame M: plaster lunette springing at `spring`, with a brick arch opening `o`.
-export function lunetteWall(kit, out, M, w, spring, o, seed) {
+// round: a round window higher up, { x, y, r }. painted: { h, color }, a different colour up to that height
+// (above the opening's crown).
+export function lunetteWall(kit, out, M, w, spring, o, seed, { round = null, painted = null } = {}) {
   const sh = lunetteShape(w, spring);
-  if (o) sh.holes.push(archHole(o));
+  if (o) { o = { stripe: true, ...o }; sh.holes.push(archHole(o)); }
+  if (round) { const p = new THREE.Path(); p.absarc(round.x, round.y, round.r, 0, Math.PI * 2, false); sh.holes.push(p); }
   out.push(plasterPanel(sh, M, PLASTER));
+  if (painted) {
+    const lo = new THREE.Shape([[0, 0], [w, 0], [w, painted.h], [0, painted.h]].map((q) => new THREE.Vector2(...q)));
+    if (o) lo.holes.push(archHole({ ...o, y: Math.max(0.002, o.y) }));
+    out.push(plasterPanel(lo, mul(M, trs(0, 0, 0.006)), painted.color, 0.006));
+  }
   if (o) voussoirs(kit, M, rng(seed), PAL, o);
 }
 
 // A transverse wall between two rooms: plaster lunettes on both faces, a brick arch, lined opening.
-export function crossWall(kit, out, z, wF, springF, wB, springB, o, seed, { y0F = 0, y0B = 0, depth = 0.5 } = {}) {
+export function crossWall(kit, out, z, wF, springF, wB, springB, o, seed, { y0F = 0, y0B = 0, depth = 0.5, front, back } = {}) {
   const F = frame([-wF / 2, y0F, z], [1, 0, 0], [0, 0, 1]);
   const oF = { ...o, x: wF / 2, y: o.y - y0F };
-  lunetteWall(kit, out, F, wF, springF - y0F, oF, seed);
+  lunetteWall(kit, out, F, wF, springF - y0F, oF, seed, front);
   out.push(reveal(F, oF, depth));
   if (wB) {
     const B = frame([wB / 2, y0B, z - depth], [-1, 0, 0], [0, 0, -1]);
-    lunetteWall(kit, out, B, wB, springB - y0B, { ...o, x: wB / 2, y: o.y - y0B }, seed + 1);
+    lunetteWall(kit, out, B, wB, springB - y0B, { ...o, x: wB / 2, y: o.y - y0B }, seed + 1, back);
   }
 }
 
 // Plaster side walls of a room from z0 to z1 at x = ±hw, from floor y0 up past the vault spring (world).
-export function sideWalls(kit, out, hw, z0, z1, spring, { y0 = 0, holes = [] } = {}) {
+// holes: { side, z, w, h, depth?, y? } (y: its sill above the floor). T (trim.js) gets the walls' dado
+// ({ h, color }, null for none) and the string course at height `course` (world); skip: { [side]: [[z, z], ...] },
+// stretches the course leaves out. colors: { [side]: plaster colour }.
+export function sideWalls(kit, out, hw, z0, z1, spring, { y0 = 0, holes = [], T = null, low = { color: SAGE }, course = null, skip = {}, colors = {} } = {}) {
   for (const s of [-1, 1]) {
     const M = s < 0 ? frame([-hw, y0, z0], [0, 0, -1], [1, 0, 0]) : frame([hw, y0, z1], [0, 0, 1], [-1, 0, 0]);
+    const along = (z) => (s < 0 ? z0 - z : z - z1);
     const sh = new THREE.Shape();
     const w = z0 - z1;
     sh.moveTo(0, -0.2); sh.lineTo(w, -0.2); sh.lineTo(w, spring - y0 + 0.3); sh.lineTo(0, spring - y0 + 0.3); sh.closePath();
-    const mine = holes.filter((h) => h.side === s).map((h) => ({ type: 'arch', x: s < 0 ? z0 - h.z : h.z - z1, y: 0, w: h.w, h: h.h, ring: 0.26, depth: h.depth }));
+    const mine = holes.filter((h) => h.side === s).map((h) => ({ type: 'arch', x: along(h.z), y: h.y ?? 0, w: h.w, h: h.h, ring: 0.26, depth: h.depth, stripe: true }));
     for (const o of mine) {
       sh.holes.push(archHole(o));
       voussoirs(kit, M, rng(Math.round(o.x * 10) + 7), PAL, o);
       if (o.depth) out.push(reveal(M, o, o.depth));
     }
     out.push(plasterPanel(sh, M, PLASTER));
-    let a = 0;
-    for (const b of [...mine.map((o) => [o.x - o.w / 2, o.x + o.w / 2]), [w, w]].sort((p, q) => p[0] - q[0])) {
-      if (b[0] - a > 0.05) {
-        const band = new THREE.Mesh(new THREE.BoxGeometry(b[0] - a, 0.5, 0.03), toon('#d9a07a'));
-        band.applyMatrix4(mul(M, trs((a + b[0]) / 2, 0.25, 0.03)));
-        out.push(band);
-      }
-      a = Math.max(a, b[1]);
+    if (colors[s]) {
+      // painted up to the spring only: the wall runs on behind the vault's first bricks and shows in their joints
+      const p = new THREE.Shape([[0, 0], [w, 0], [w, spring - y0], [0, spring - y0]].map((q) => new THREE.Vector2(...q)));
+      for (const o of mine) p.holes.push(archHole({ ...o, y: Math.max(0.002, o.y) }));
+      out.push(plasterPanel(p, mul(M, trs(0, 0, 0.006)), colors[s], 0.006));
     }
+    if (!T) continue;
+    if (low) dado(T, M, w, { ...low, gaps: mine.map((o) => [o.x - o.w / 2, o.x + o.w / 2]) });
+    if (course != null) stringCourse(T, M, w, course - y0, { gaps: (skip[s] ?? []).map((q) => q.map(along).sort((a, b) => a - b)) });
   }
 }
 
@@ -168,9 +191,25 @@ export function buildListeningTable(kit, T = LISTENING_TABLE) {
 export function buildLoungeCore(kit, out, { capOpenings = false, openStacks = true } = {}) {
   const L = LOUNGE, y = L.y, I = new THREE.Matrix4();
   const { vx, spring } = LOUNGE_VAULT;
-  out.push(cotto(kit, -vx, vx, L.floorZ, L.z1, 2, y));
+  const T = createTrim();
+  out.push(cotto(kit, -vx, vx, L.floorZ, L.z1, 2, y, { border: true }));
   const holes = openStacks ? [{ side: 1, z: L.arch.z, w: L.arch.w, h: L.arch.h, depth: STACKS.x0 - vx }] : [];
-  sideWalls(kit, out, vx, L.z0, L.z1, spring, { y0: y, holes });
+  // the record wall is painted from the cap rail up to the string course, so the covers stand out on it
+  sideWalls(kit, out, vx, L.z0, L.z1, spring, { y0: y, holes, T, course: spring + 0.02, colors: { [-1]: TEAL } });
+  for (const z of [L.z0 - 0.17, -13.0, L.z1 + 0.17]) rib(T, I, { r: vx, spring, z, from: spring + 0.06 });
+  {
+    // the window wall: dado beside the window, prints and plates, a lamp each side
+    const w = vx * 2, B = frame([-vx, y, L.z1], [1, 0, 0], [0, 0, 1]), win = [vx + LOUNGE_WINDOW.x - LOUNGE_WINDOW.w / 2, vx + LOUNGE_WINDOW.x + LOUNGE_WINDOW.w / 2];
+    dado(T, B, w, { color: SAGE, h: LOUNGE_WINDOW.y - y - 0.08, gaps: [] });
+    stringCourse(T, B, w, spring + 0.02 - y, { gaps: [[win[0] - 0.1, win[1] + 0.1]] });
+    framedPrint(T, B, 0.85, 2.25, 0.74, 0);
+    framedPrint(T, B, 0.85, 1.36, 0.6, 2, { frame: '#b4503a' });
+    plates(T, B, [[w - 0.72, 2.75, 0.17], [w - 1.12, 2.5, 0.12, '#d9a23a'], [w - 0.55, 2.35, 0.13, '#b4503a']]);
+    for (const x of [win[0] - 0.42, win[1] + 0.42]) wallLamp(T, B, x, 3.15 + (x < vx ? 0.02 : 0));
+    // toward the hall, over the steps
+    const A = frame([vx, y, L.z0], [-1, 0, 0], [0, 0, -1]);
+    stringCourse(T, A, w, spring + 0.02 - y, { gaps: [[vx - 2.3, vx + 2.3]] });
+  }
   out.push(barrelVault(kit, { spring, r: vx, z0: L.z0, z1: L.z1, seed: 40 }));
   crossWall(kit, out, L.z1, vx * 2, spring, 0, 0, { type: 'arch', y: LOUNGE_WINDOW.y, w: LOUNGE_WINDOW.w, h: LOUNGE_WINDOW.h, ring: 0.24 }, 50, { y0F: y, depth: LOUNGE_WINDOW.deep });
   buildLoungeWindow(kit);
@@ -182,6 +221,8 @@ export function buildLoungeCore(kit, out, { capOpenings = false, openStacks = tr
   const lampBulb = floorLamp(kit, trs(LOUNGE_LAMP.x, y, LOUNGE_LAMP.z));
   out.push(lampBulb);
   pottedPlant(kit, I, 2.7, y, -11.95, 1.1, 148, 'monstera');
+
+  T.finish({ order: 0.12 }).forEach((m) => out.push(m));
 
   if (capOpenings) {
     // Roof/wall shade caps for the adjoining hall (z > -11) and stacks (x > 3.8) so midday sun cannot leak through open seams.
@@ -272,14 +313,21 @@ export function buildCourtyardVista(root, kit, out) {
   const ch = Math.round(G.wall / BRICK.row) * BRICK.row, nh = Math.round(G.north / BRICK.row) * BRICK.row;
   root.add(flagstones(kit, { x0: G.x0, x1: GH.x0, z0: G.z1, z1: G.z0, seed: 13, gutter: false, pal: rose }));
   const N = frame([GH.x0, 0, G.z0], [-1, 0, 0], [0, 0, -1]);
-  const win = { type: 'arch', x: GH.x0 - LOUNGE_WINDOW.x, y: LOUNGE_WINDOW.y, w: LOUNGE_WINDOW.w, h: LOUNGE_WINDOW.h, ring: 0.22 };
-  out.push(...brickWall(kit, N, { w: GH.x0 - G.x0, y1: nh, seed: 64, pal: rose, openings: [win] }));
+  const win = { type: 'arch', x: GH.x0 - LOUNGE_WINDOW.x, y: LOUNGE_WINDOW.y, w: LOUNGE_WINDOW.w, h: LOUNGE_WINDOW.h, ring: 0.22, stripe: true };
+  // the back of the house over the lounge: shuttered windows, a stone course, a tiled eave
+  const upstairs = [2.1, GH.x0 - LOUNGE_WINDOW.x, GH.x0 - G.x0 - 2.1].map((x) => ({ type: 'rect', x, y: 4.75, w: 0.95, h: 1.55, lintel: true }));
+  out.push(...brickWall(kit, N, { w: GH.x0 - G.x0, y1: nh, seed: 64, pal: rose, openings: [win, ...upstairs] }));
+  upstairs.forEach((o, i) => out.push(...windowUnit(kit, N, o, { seed: 640 + i, shutters: i === 1 ? 'open' : 'half', color: '#3f6e6a', sill: true, curtain: '#f4efe4', box: i === 1 ? null : '#d63a2f' })));
+  blk(kit, N, (GH.x0 - G.x0) / 2, 4.22, 0.05, GH.x0 - G.x0, 0.12, 0.14, '#e6d7bb');
+  eaves(kit, N, GH.x0 - G.x0, nh, 641);
   const W = frame([G.x0, 0, G.z0], [0, 0, -1], [1, 0, 0]);
   const fu = G.z0 - -24.0;
-  out.push(...brickWall(kit, W, { w: G.z0 - G.z1, y1: ch, seed: 61, pal: rose, openings: [{ type: 'arch', x: fu, y: 0.9, w: 1.6, h: 2.3, ring: 0.22 }] }));
+  out.push(...brickWall(kit, W, { w: G.z0 - G.z1, y1: ch, seed: 61, pal: rose, openings: [{ type: 'arch', x: fu, y: 0.9, w: 1.6, h: 2.3, ring: 0.22, stripe: true }] }));
   fountain(kit, out, W, fu);
   out.push(...brickWall(kit, frame([G.x0, 0, G.z1], [1, 0, 0], [0, 0, 1]), { w: G.x1 - G.x0, y1: ch, seed: 62, pal: rose }));
   out.push(...brickWall(kit, frame([G.x1, 0, G.z1], [0, 0, 1], [-1, 0, 0]), { w: GH.z1 - G.z1, y1: ch, seed: 63, pal: rose }));
+  // a stone coping along the top of the garden walls
+  for (const [x0, z0, x1, z1] of [[G.x0, G.z0, G.x0, G.z1], [G.x0, G.z1, G.x1, G.z1], [G.x1, G.z1, G.x1, GH.z1]]) blk(kit, I, (x0 + x1) / 2, ch + 0.05, (z0 + z1) / 2, Math.abs(x1 - x0) + 0.42, 0.12, Math.abs(z1 - z0) + 0.42, '#e6d7bb');
   climbingIvy(kit, [
     { o: [G.x0 + 0.1, 0, G.z0], u: [0, 0, -1], len: G.z0 - G.z1, skip: [[fu - 1.5, fu + 1.5]] },
     { o: [G.x0, 0, G.z1 + 0.1], u: [1, 0, 0], len: G.x1 - G.x0 },

@@ -102,7 +102,8 @@ export function voussoirs(kit, M, r, pal, o) {
       0, 0, a,
       (ring - BRICK.gap + (key ? 0.08 : 0)) / BRICK.len, (tang * (key ? 1.25 : 1)) / (BRICK.row - BRICK.gap), 1.05,
     );
-    const c = stoneColor(r, pal);
+    // o.stripe: the shop's own arches, terracotta and cream by turns (trim.js ribs)
+    const c = o.stripe ? new THREE.Color(i % 2 ? '#dfbb85' : '#b25f3e').offsetHSL((r() - 0.5) * 0.02, 0, (r() - 0.5) * 0.05) : stoneColor(r, pal);
     kit.brick.add(mul(M, m), key ? c.offsetHSL(0, 0, 0.06) : c);
   }
 }

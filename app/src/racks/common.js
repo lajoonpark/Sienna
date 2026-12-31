@@ -20,6 +20,7 @@
 //                                        passes 0); place the rest-pose and fill core.picker.
 //          layout(core, dt, camera, hovered)   every frame: pose each sleeve from s.lift etc.
 //          pick?(core, pointer, camera)  override the hit test (default: core.picker boxes).
+//          waits?(core, sleeve)       true while the hovered record must stay in its place (turns.js).
 //          wheel?(core, dx) / grab?(core, pointer, camera) / dragTo?(...) / release?(core)
 //                                        move the rack by hand (spinner): sideways scroll, press-drag;
 //          turning?(core)                true while it is being turned: no record is hovered.
@@ -36,12 +37,12 @@
 //   createTag({ w, h }) -> { mesh, show(item), hide(), ready }   paper name tag (crisp).
 //   addBox(parent, [w,h,d], mat, [x,y,z], [rx,ry,rz]) -> Mesh     painted block, casts/receives.
 //   instancedBoxes([{p,s,r,c}]) -> InstancedMesh  many filler blocks in one draw call.
-//   s.hidden = true hides a sleeve (paged racks). picker ids >= 1000 are rack controls: core.control
+//   s.hidden = true hides a sleeve (paged racks), s.away = true one that is open in front of you (spread.js). picker ids >= 1000 are rack controls: core.control
 //        holds the hovered one and def.control(core, id) runs on click.
 //   core.camLocal  the camera in the root's space (valid inside layout()).
 //   WOOD  shared toon wood materials (dark, top, light, pale, paint colours via paint(hex)).
-//   fontReady  Promise (lettering font loaded; from style.js, live).  smooth(rate, dt), easeOut(t), clamp01.
-//   vinylParts() -> { geo, labelGeo, mat }, vinylMaterial(hex)   bare vinyl pieces (also the album spread).
+//   fontReady  Promise (lettering font loaded; from style.js).  smooth(rate, dt), easeOut(t), clamp01.
+//   vinylParts() -> { geo, labelGeo, mat }, vinylMaterial(hex)   bare vinyl pieces.
 // ---------------------------------------------------------------------------------------------
 import * as THREE from 'three';
 import { paintCover, coverSeed } from '../coverpaint.js';
@@ -53,34 +54,19 @@ import { safeArtUrl, artSizeOk, isMissingFrame } from '../arturl.js';
 import { toon, crisp, crispText, unpinned } from '../materials.js';
 import { rng } from '../rand.js';
 import { COLORS } from '../ui/tokens.js';
-import { FONT, fontReady, onLettering } from '../style.js';
+import { FONT, fontReady } from '../style.js';
+import { springTo } from './spring.js';
 import { createPlayTracker } from './play.js';
 import { staleCovers } from './cover-cache.js';
 
-export { fontReady, createPlayTracker }; // live: a Lettering change swaps it (style.js)
+export { fontReady, createPlayTracker };
 
 export const MAX_ITEMS = 24;
 export const SLEEVE = 0.31;
 export const THICK = 0.014;
 export const smooth = (rate, dt) => 1 - Math.exp(-rate * dt);
 export const clamp01 = (t) => Math.min(1, Math.max(0, t));
-// A spring toward `target` on obj[key] (velocity kept in obj[key + 'V']): soft start, no first-frame
-// jump. z < 1 overshoots a little (lively), z = 1 settles without overshoot. `floor` clamps the low end
-// (a record must never sink into its slot). Sub-stepped so it stays stable at low frame rates.
-export function springTo(obj, key, target, dt, w, z = 1, floor = -Infinity) {
-  const vk = key + 'V';
-  let x = obj[key] ?? 0, v = obj[vk] ?? 0;
-  const h = Math.min(dt, 1 / 30), n = Math.max(1, Math.ceil(h * 120));
-  for (let i = 0; i < n; i++) {
-    const st = h / n;
-    v += (w * w * (target - x) - 2 * z * w * v) * st;
-    x += v * st;
-  }
-  if (dt > 1 / 30) x += (target - x) * (1 - Math.exp(-14 * (dt - 1 / 30))); // a big hitch: catch up
-  if (x < floor) { x = floor; v = Math.max(0, v); }
-  obj[key] = x; obj[vk] = v;
-  return x;
-}
+export { springTo };
 export const easeOut = (t) => 1 - Math.pow(1 - clamp01(t), 3);
 
 export function canvas(w, h) {
@@ -218,8 +204,7 @@ export function restoreCovers() { for (const e of covers.values()) e.restore(); 
 // The resting covers were kept for as long as the window was open, so every restock, search and queue
 // left its pictures on the GPU for good. trimCovers lets go of the ones that no sleeve shows (`keep`: the
 // racks' sleeves hold theirs even while the big hover cover is in their place), that no material under
-// `roots` shows (the album spread, the drawer's stack) and that nobody has asked for in a while
-// (cover-cache.js; idleMs: how long that is, for checks). Asked for again later, a cover is simply made
+// `roots` shows (the drawer's stack) and that nobody has asked for in a while (cover-cache.js; idleMs: how long that is, for checks). Asked for again later, a cover is simply made
 // again. -> how many went.
 export function trimCovers({ roots = [], keep = [], idleMs } = {}) {
   const shown = new Set();
@@ -311,7 +296,7 @@ export function prewarmCovers(arts, upload) {
 let vinyl = null;
 const grooveMats = new Map();
 // The record's face: faint grooves and one soft sheen on `base`, so the disc reads as vinyl and not a
-// coin. Shared per colour (the album spread's play-all record is red vinyl).
+// coin. Shared per colour.
 export function vinylMaterial(base = '#25212a') {
   if (grooveMats.has(base)) return grooveMats.get(base);
   const [c, g] = canvas(256, 256);
@@ -658,7 +643,6 @@ export function createSign({ w = 1.2, h = 0.15, color = COLORS.indigo, res = 102
       tex.needsUpdate = true;
     });
   };
-  onLettering(sign, () => { if (sign.title) sign.setTitle(sign.title); }); // Settings > Lettering: letter it again
   return sign;
 }
 
@@ -762,8 +746,6 @@ export function createTag({ w = 0.34, h = 0.1, wrap = true } = {}) {
     bare = false;
     tag.ready = fontReady.then(() => { if (my === seq) draw(); });
   };
-  // Settings > Lettering: redraw what it shows in the new face (a hidden tag is drawn on its next show)
-  onLettering(tag, () => { if (shown && mesh.visible) draw(); });
   tag.hide = () => { seq++; mesh.visible = false; mesh.removeFromParent(); };
   return tag;
 }
@@ -872,7 +854,15 @@ function keepUnderCursor(core, camera, dt, pointer) {
   _pU.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
   const hov = core.sleeves[core.hovered], k = 1 - Math.exp(-dt * PULL_RATE);
   const p = camera.projectionMatrix.elements;
-  for (const s of core.sleeves) {
+  let wantX = 0, wantY = 0;
+  // records that are up together move as one, so the hovered one (worked out first) is not dragged through its
+  // neighbours; eased once they stand, because the next to be hovered starts from its own place among them
+  const settle = () => {
+    const q = core.pull.fresh && hov ? 1 : k;
+    core.pull.x += (wantX - core.pull.x) * q; core.pull.y += (wantY - core.pull.y) * q;
+  };
+  if (core.pull && !(hov && pointer && hov.lift > 0.01)) settle();
+  for (const s of core.pull && hov ? [hov, ...core.sleeves.filter((o) => o !== hov)] : core.sleeves) {
     const parent = s.mesh.parent;
     if (!parent) continue;
     if (s === hov && pointer && s.lift > 0.01) {
@@ -906,15 +896,18 @@ function keepUnderCursor(core, camera, dt, pointer) {
         if (d < best) { best = d; dx = pointer.x - nx; dy = pointer.y - ny; }
       }
       if (!(pos && neg) && Math.abs(area) > 1e-9) dx = dy = 0; // inside (a flat sliver never is)
-      s.pullX = (dx * z) / p[0];
-      s.pullY = (dy * z) / p[5];
-    } else {
+      wantX = (dx * z) / p[0]; wantY = (dy * z) / p[5];
+      if (core.pull) settle(); else { s.pullX = wantX; s.pullY = wantY; }
+    } else if (!core.pull) {
       s.pullX -= s.pullX * k;
       s.pullY -= s.pullY * k;
     }
-    if (Math.abs(s.pullX) + Math.abs(s.pullY) < 1e-5) continue;
+    let slideX = s.pullX, slideY = s.pullY;
+    if (!core.pull && s.along !== undefined) { slideX *= s.along; slideY *= s.along; } // not yet clear of its neighbours
+    if (core.pull) { s.pullX = core.pull.x * (s.along ?? 0); s.pullY = core.pull.y * (s.along ?? 0); slideX = s.pullX; slideY = s.pullY; }
+    if (Math.abs(slideX) + Math.abs(slideY) < 1e-5) continue;
     s.mesh.getWorldPosition(_pA);
-    _pB.copy(_pA).addScaledVector(_pR, s.pullX).addScaledVector(_pU, s.pullY);
+    _pB.copy(_pA).addScaledVector(_pR, slideX).addScaledVector(_pU, slideY);
     parent.worldToLocal(_pA);
     parent.worldToLocal(_pB);
     s.mesh.position.add(_pB.sub(_pA));
@@ -950,7 +943,7 @@ function screenBox(core, camera) {
   return { rec, all, z, anchor: { x: a.x, y: a.y }, settled: s.lift > FIT_FROM };
 }
 
-export function createRackCore({ onPick, sign = null, tag = {}, maxItems = MAX_ITEMS, sleeve = {}, tagOnSleeve = true } = {}) {
+export function createRackCore({ onPick, sign = null, tag = {}, maxItems = MAX_ITEMS, sleeve = {}, tagOnSleeve = true, together = false } = {}) {
   const root = new THREE.Group();
   const core = {
     root,
@@ -964,6 +957,7 @@ export function createRackCore({ onPick, sign = null, tag = {}, maxItems = MAX_I
     tagBaseY: 0,
     anchor: { i: -1, x: 0, y: 0 }, // the cursor when this hover began (hoverAnchor)
     control: -1,
+    pull: together ? { x: 0, y: 0, fresh: true } : null, // several records are up at once and slide under the cursor as one
     shelf: null,
     camLocal: new THREE.Vector3(), // the camera in the root's space, refreshed before layout()
     play: createPlayTracker(),
@@ -1045,13 +1039,13 @@ export function createRackCore({ onPick, sign = null, tag = {}, maxItems = MAX_I
         setHovered(want);
         core.sleeves.forEach((s, i) => {
           s.empty !== core.play.isEmpty(s.item) && !s.picking && s.setEmpty(!s.empty);
-          s.step(dt, i === want);
+          s.step(dt, i === want && !def.waits?.(core, s));
         });
         root.updateWorldMatrix(true, false);
         camera.getWorldPosition(core.camLocal); // world: the camera may sit in a rig (main.js)
         root.worldToLocal(core.camLocal);
         def.layout(core, dt, camera, want);
-        core.sleeves.forEach((s) => { s.mesh.visible = s.appear > 0 && !s.hidden; });
+        core.sleeves.forEach((s) => { s.mesh.visible = s.appear > 0 && !s.hidden && !s.away; });
         if (core.tag.mesh.parent) core.tag.mesh.scale.setScalar(0.6 + 0.4 * (core.sleeves[want]?.lift ?? 0));
         // posed for the camera without steerClear's slide: the slide is main.js's to keep under the cursor
         keepTagInFrame(core, pickCamera, dt, pointer);

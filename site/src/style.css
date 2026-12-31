@@ -140,6 +140,12 @@ html.js:not(.fonts-in) :is(.top, .hero-title, .hero-card) { opacity: 0 !importan
 .more > h2, .download h2 { font-size: clamp(60px, 7.4vw, 116px); color: var(--sienna-on-night); }
 .tab.on-dark { margin-bottom: 18px; border-radius: 8px; box-shadow: 0 3px 0 var(--sienna-edge); }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 26px; margin-top: 44px; }
+/* five cards: three over two, both rows full, instead of one left alone on the last row */
+@media (min-width: 1000px) {
+  .cards { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .cards .card { grid-column: span 2; }
+  .cards .card:nth-last-child(-n+2) { grid-column: span 3; }
+}
 .cards .card h3 { margin: 0 0 8px; font-size: 36px; color: var(--sienna-indigo); }
 .cards .card { transition: translate .3s var(--sienna-ease-out); }
 .cards .card:hover { translate: 0 -4px; }

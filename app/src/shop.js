@@ -5,7 +5,10 @@
 //   2. the sunken lounge (z -11 .. -15, three steps down to -0.6): record wall, sofa under a big arched
 //      window onto the garden; an arch on its right leads into
 //   3. the stacks (x 3.8 .. 11.8, floor -0.6): a two-storey library vault running sideways, a walkway at the
-//      far end; a flight of stairs in its back wall climbs to
+//      far end; a flight of stairs in its back wall climbs to the glasshouse, an arch opposite leads into
+//   3b. the library (x 6.4 .. 12.6, z -3 .. -10.5, floor -0.6), beside the hall: your playlists and saved albums in
+//      built-in bookcases, a window seat onto a light well. It also has a door straight from the hall, two steps
+//      down past the listening corner
 //   4. the glasshouse (x 7 .. 12, z -15.2 .. -24, floor +1.2): a lean-to of iron and glass, plants everywhere;
 //      its far door opens onto a terrace with steps down into
 //   5. the garden courtyard (x -4.5 .. 12, z -15.6 .. -31, floor 0): open sky, lemon tree, fountain, string
@@ -15,12 +18,14 @@ import * as THREE from 'three';
 import { createKit, trs, mul } from './kit.js';
 import { brickWall, plasterPanel, lunetteShape, archHole, barrelVault, flagstones, PALETTES } from './masonry.js';
 import { blk, rod, pottedPlant, railPlanter, postIvy, bougainvillea } from './details.js';
-import { recordShelf, binTable, crateOfRecords, turntable, speaker, armchair, rug, floorLamp, hangingPlant, trailingIvy, floorTree, spiralStair, pendant, ladder } from './interior.js';
+import { recordShelf, bookcase, chandelier, binTable, crateOfRecords, turntable, speaker, armchair, rug, floorLamp, hangingPlant, trailingIvy, floorTree, spiralStair, pendant, ladder } from './interior.js';
+import { createTrim, rib, dado, stringCourse, roundel, wallClock, framedPrint, plates, wallLamp } from './trim.js';
+import { toon } from './materials.js';
 import { rng } from './rand.js';
 import {
-  PLASTER, LOUNGE, LOUNGE_VAULT, STACKS, LIBRARY, GH, GARDEN,
+  PLASTER, SAGE, TEAL, LOUNGE, LOUNGE_VAULT, STACKS, LIBRARY, GH, GARDEN,
   frame, reveal, cotto, lunetteWall, crossWall, sideWalls,
-  buildLoungeCore, buildCourtyardVista,
+  buildLoungeCore, buildCourtyardVista, climbingIvy,
 } from './loungecorner.js';
 
 export { LOUNGE, STACKS, LIBRARY, GH, GARDEN };
@@ -28,14 +33,25 @@ const HALL = { x: 5.4, z0: -0.55, z1: -10.5, spring: 3.6 };
 const { vx: VX, spring: VSPRING } = LOUNGE_VAULT;
 const TERRACE = { z0: -24, z1: -26, sx0: 8.6, sx1: 10.4, step: 0.32 };
 const GALLERY = { y: 3.0, inner: 3.7, front: -2.6, back: -9.3 };
+// The hall's string course and the feet of its ribs: above the gallery's shelves and the records leaning there.
+const HALL_COURSE = 4.62;
+const OCULUS = { y: 7.45, r: 0.72 };
 // What cannot be seen from where the camera stands, so main.js skips drawing it: the street from the stacks,
-// the library, the glasshouse, the terrace and the garden; the hall from the stacks, the library, the
-// glasshouse and the terrace (not from the garden: you see it through the lounge window). Never anything from
+// the library, the glasshouse, the terrace and the garden; the hall from the stacks, the glasshouse and the
+// terrace (not from the garden: you see it through the lounge window), and from the library unless its door to the
+// hall is in front of you (dir: which way the camera looks). Never anything from
 // inside the hall itself: the counter's camera stands at x 4.0, which the stacks' x test alone took for the
 // stacks (the hall vanished).
 export const inHall = (p) => Math.abs(p.x) < HALL.x && p.z <= HALL.z0 && p.z >= HALL.z1;
-export const streetHidden = (p) => !inHall(p) && (p.x > 3.4 || p.z < -15.3);
-export const hallHidden = (p) => !inHall(p) && ((p.x > 3.9 && p.z > -15.3) || (p.x > 7.0 && p.z > -26.0));
+const inLibrary = (p) => p.x >= HALL.x && p.x <= LIBRARY.x1 && p.z <= LIBRARY.z0 && p.z >= LIBRARY.z1;
+// (from the doorway itself you can still see the street door)
+export const streetHidden = (p) => !inHall(p) && !(inLibrary(p) && p.x < 6.7) && (p.x > 3.4 || p.z < -15.3);
+function doorInView(p, dir) {
+  if (!dir || p.x < LIBRARY.x0 + 1) return true;
+  const dx = LIBRARY.x0 - p.x, dz = LIBRARY.door.z - p.z;
+  return (dx * dir.x + dz * dir.z) / (Math.hypot(dx, dz) * (Math.hypot(dir.x, dir.z) || 1)) > 0.42; // 65 degrees off
+}
+export const hallHidden = (p, dir) => !inHall(p) && !(inLibrary(p) && doorInView(p, dir)) && ((p.x > 3.9 && p.z > -15.3) || (p.x > 7.0 && p.z > -26.0));
 
 export const ZONES = [
   { id: 'hall', at: [0, 1.7, -6] },
@@ -201,7 +217,8 @@ function lounge(kit, out, openStacks) {
 function stacks(root, kit, out) {
   const S = stacksFrame(), { hw, spring } = STACKS, len = STACKS.x1 - STACKS.x0, E = -len;
   const sk = createKit(), so = [];
-  so.push(cotto(sk, -hw, hw, 0, E, 3));
+  const T = createTrim(), I = new THREE.Matrix4();
+  so.push(cotto(sk, -hw, hw, 0, E, 3, 0, { border: true }));
   // the stair up to the glasshouse opens in the back (garden-side) wall;
   // opposite it, a brick arch in the north (hall-side) wall opens into the vaulted Library Room
   const upZ = STACKS.x0 - (GH.sx0 + GH.sx1) / 2;
@@ -211,11 +228,20 @@ function stacks(root, kit, out) {
       { side: -1, z: upZ, w: GH.sx1 - GH.sx0, h: 3.0, depth: STACKS.z - STACKS.hw - GH.z0 },
       { side: 1, z: libZ, w: LIBRARY.arch.w, h: LIBRARY.arch.h, depth: LIBRARY.z1 - (STACKS.z + STACKS.hw) },
     ],
+    T, course: spring + 0.04,
   });
+  for (const z of [-0.17, -2.62, -5.2, E + 0.17]) rib(T, I, { r: hw, spring, z, from: spring + 0.06, proud: 0.1 });
   so.push(barrelVault(sk, { spring, r: hw, z0: 0, z1: E, seed: 41 }));
   // the lounge end, with the arch in from the lounge; the far end, plain
   lunetteWall(sk, so, frame([hw, 0, 0], [-1, 0, 0], [0, 0, -1]), hw * 2, spring, { type: 'arch', x: hw - (LOUNGE.arch.z - STACKS.z), y: 0, w: LOUNGE.arch.w, h: LOUNGE.arch.h, ring: 0.26 }, 71);
-  lunetteWall(sk, so, frame([-hw, 0, E], [1, 0, 0], [0, 0, 1]), hw * 2, spring, null, 72);
+  const farEnd = frame([-hw, 0, E], [1, 0, 0], [0, 0, 1]), nearEnd = frame([hw, 0, 0], [-1, 0, 0], [0, 0, -1]);
+  lunetteWall(sk, so, farEnd, hw * 2, spring, null, 72);
+  stringCourse(T, farEnd, hw * 2, spring + 0.04);
+  roundel(T, farEnd, hw, spring + 0.95, 0.34, { ring: 0.14 });
+  T.geo(new THREE.CylinderGeometry(0.35, 0.35, 0.02, 24).rotateX(Math.PI / 2), mul(farEnd, trs(hw, spring + 0.95, 0.012)), TEAL);
+  stringCourse(T, nearEnd, hw * 2, spring + 0.04);
+  dado(T, nearEnd, hw * 2, { color: SAGE, gaps: [[hw - (LOUNGE.arch.z - STACKS.z) - LOUNGE.arch.w / 2, hw - (LOUNGE.arch.z - STACKS.z) + LOUNGE.arch.w / 2]] });
+  so.push(...T.finish({ order: 0.35 }));
   const g = new THREE.Group();
   g.applyMatrix4(S);
   sk.flush(g);
@@ -264,42 +290,126 @@ function stacks(root, kit, out) {
   });
 }
 
-// ---- the vaulted library room (north off the stacks: Your Playlists & Saved Albums) ---------------
+// ---- the library (your playlists and saved albums) -------------------------------------------------
+// Between the hall and the stacks, with a door to each: from the hall two steps down past the listening corner,
+// from the stacks through a brick arch. Painted green up to the string course, the walls lined with built-in
+// bookcases that leave a bay each for the two racks, a window seat at the far end.
 function libraryRoom(root, kit, out) {
-  const L = LIBRARY, { cx, hw, z0, z1, y, spring } = L;
-  const lk = createKit(), lo = [];
-  lo.push(cotto(lk, -hw, hw, z0, z1, 19, y));
+  const L = LIBRARY, { cx, hw, z0, z1, y, spring, door, window: win, well } = L;
+  const lk = createKit(), lo = [], T = createTrim(), I = new THREE.Matrix4();
+  const course = spring + 0.03, wallH = spring - y;
+  lo.push(cotto(lk, -hw, hw, z0, z1, 19, y, { border: true }));
   // threshold tiles under the brick arch connecting from the stacks
   out.push(cotto(kit, L.arch.x - L.arch.w / 2, L.arch.x + L.arch.w / 2, z1, STACKS.z + STACKS.hw, 18, y));
-  sideWalls(lk, lo, hw, z0, z1, spring, { y0: y });
+  const low = { h: 1.0, color: '#4d756c' };
+  sideWalls(lk, lo, hw, z0, z1, spring, {
+    y0: y, T, low, course, colors: { [-1]: TEAL, 1: TEAL },
+    holes: [{ side: -1, z: door.z, w: door.w, h: door.top - y, depth: L.x0 - HALL.x }],
+  });
   lo.push(barrelVault(lk, { spring, r: hw, z0, z1, seed: 44 }));
-  // entrance wall (south, z = z1) with brick arch from the stacks; back wall (north, z = z0) solid
-  lunetteWall(lk, lo, frame([-hw, y, z1], [1, 0, 0], [0, 0, 1]), hw * 2, spring - y, { type: 'arch', x: hw, y: 0, w: L.arch.w, h: L.arch.h, ring: 0.26 }, 74);
-  lunetteWall(lk, lo, frame([hw, y, z0], [-1, 0, 0], [0, 0, -1]), hw * 2, spring - y, null, 75);
+  for (const z of [z0 - 0.17, -5.45, -8.0, z1 + 0.17]) rib(T, I, { r: hw, spring, z, from: spring + 0.07 });
+
+  // the arch from the stacks
+  const S = frame([-hw, y, z1], [1, 0, 0], [0, 0, 1]);
+  lunetteWall(lk, lo, S, hw * 2, wallH, { type: 'arch', x: hw, y: 0, w: L.arch.w, h: L.arch.h, ring: 0.26 }, 74, { painted: { h: wallH, color: TEAL } });
+  dado(T, S, hw * 2, { ...low, gaps: [[hw - L.arch.w / 2, hw + L.arch.w / 2]] });
+  stringCourse(T, S, hw * 2, course - y);
+  roundel(T, S, hw, wallH + 1.5, 0.5);
+  T.geo(new THREE.CylinderGeometry(0.51, 0.51, 0.02, 28).rotateX(Math.PI / 2), mul(S, trs(hw, wallH + 1.5, 0.012)), TEAL);
+  plates(T, S, [[hw, wallH + 1.5, 0.3, '#d9a23a']]);
+  [[0.95, 1, 4], [hw * 2 - 0.95, 5, 0]].forEach(([x, i, j]) => {
+    framedPrint(T, S, x, 2.72, 0.8, i, { frame: '#c9a24e' });
+    framedPrint(T, S, x, 1.72, 0.66, j, { frame: '#c9a24e' });
+  });
+
+  // the north wall: a big arched window with a seat under it, a print and a lamp each side
+  const N = frame([hw, y, z0], [-1, 0, 0], [0, 0, -1]), wo = { type: 'arch', x: hw, y: win.y, w: win.w, h: win.h, ring: 0.24 };
+  lunetteWall(lk, lo, N, hw * 2, wallH, wo, 75, { painted: { h: wallH, color: TEAL } });
+  lo.push(reveal(N, wo, win.deep));
+  dado(T, N, hw * 2, { ...low, gaps: [[hw - win.w / 2, hw + win.w / 2]] });
+  stringCourse(T, N, hw * 2, course - y);
+  for (const s of [-1, 1]) {
+    wallLamp(T, N, hw + s * (win.w / 2 + 0.62), 2.55);
+    framedPrint(T, N, hw + s * (win.w / 2 + 0.85), 1.72, 0.66, s < 0 ? 3 : 6, { frame: '#c9a24e' });
+  }
+  {
+    const r0 = win.w / 2, sp = win.y + win.h - r0, z = -win.deep / 2, bar = '#efe8da';
+    for (const x of [-r0 / 2, 0, r0 / 2]) rod(lk, N, [hw + x, win.y, z], [hw + x, sp + Math.sqrt(r0 * r0 - x * x) - 0.02, z], 0.022, bar);
+    for (const yy of [win.y + 0.85, sp]) rod(lk, N, [hw - r0, yy, z], [hw + r0, yy, z], 0.022, bar);
+    for (let i = 0; i < 16; i++) {
+      const p = [i, i + 1].map((k) => [hw + Math.cos(Math.PI * k / 16) * (r0 - 0.02), sp + Math.sin(Math.PI * k / 16) * (r0 - 0.02), z]);
+      rod(lk, N, p[0], p[1], 0.022, bar);
+    }
+    // the seat: a panelled chest with a cushion the width of the window
+    const wood = '#7a4f2e', d = 0.52;
+    blk(lk, N, hw, 0.25, d / 2, win.w + 0.3, 0.5, d, wood);
+    for (let k = 0; k < 4; k++) blk(lk, N, hw - win.w / 2 + 0.35 + k * 0.7, 0.25, d + 0.005, 0.56, 0.32, 0.02, '#8f6239');
+    blk(lk, N, hw, 0.52, d / 2 + 0.02, win.w + 0.36, 0.05, d + 0.06, '#8f6239');
+    blk(lk, N, hw, 0.6, d / 2, win.w + 0.1, 0.12, d - 0.04, '#b4503a');
+    [[-1.12, '#e8b23a', 0.25], [-0.78, '#f2e8d4', -0.15], [1.08, '#3f6e8a', -0.25]].forEach(([x, c, a]) => blk(lk, N, hw + x, 0.82, 0.16, 0.4, 0.36, 0.13, c, -0.28, a, 0));
+  }
+
+  // built-in bookcases: the west wall from the door on, the east wall end to end, each with a bay for its rack
+  const shelf = '#6b4a2e', deep = 0.36;
+  const W = frame([-hw, y, z0], [0, 0, -1], [1, 0, 0]), E = frame([hw, y, z1], [0, 0, 1], [-1, 0, 0]);
+  const wz = (z) => z0 - z, ez = (z) => z - z1;
+  bookcase(lk, W, [[wz(-8.55), wz(-10.36)]], { h: 3.0, bay: [wz(-5.13), wz(-8.55)], d: deep, seed: 171, wood: shelf });
+  bookcase(lk, E, [[ez(-10.36), ez(-8.3)], [ez(-5.3), ez(-3.14)]], { h: 3.0, bay: [ez(-8.3), ez(-5.3)], d: deep, seed: 175, wood: shelf });
+  ladder(lk, mul(W, trs(wz(-9.7), 0, deep + 0.03)), 2.95);
+  lo.push(...T.finish({ order: 0.28 }));
+
+  // light: an iron ring of candles
   const g = new THREE.Group();
   g.position.set(cx, 0, 0);
   lk.flush(g);
   lo.forEach((m) => g.add(m));
   root.add(g);
+  out.push(...chandelier(kit, trs(cx, 0, -6.8), spring + hw - 0.1, 2.3));
+
+  // the steps down from the hall, inside the doorway: two treads, then the library's own floor
+  const run = (L.x0 - HALL.x) / 2;
+  for (let i = 0; i < 2; i++) {
+    const top = -0.2 * (i + 1), x = HALL.x + run * (i + 0.5);
+    blk(kit, I, x, (top + y) / 2, door.z, run, top - y, door.w, i ? '#cdb08a' : '#d4b892');
+    blk(kit, I, x - run / 2 + 0.03, top - 0.02, door.z, 0.05, 0.045, door.w, '#a8845e');
+  }
+  blk(kit, I, HALL.x + 0.0, -0.3, door.z, 0.06, 0.62, door.w, '#d4b892'); // the first riser
 
   // Stand-in shelves for the two library racks (hidden when Your Playlists / Saved Albums are stocked)
-  stationFurniture('libPlaylists', (k) => recordShelf(k, frame([L.x0 + 0.25, y, -6.8], [0, 0, -1], [1, 0, 0]), { w: 3.4, h: 2.4, levels: 5, seed: 173 }));
-  stationFurniture('libAlbums', (k) => recordShelf(k, frame([L.x1 - 0.25, y, -6.8], [0, 0, 1], [-1, 0, 0]), { w: 3.4, h: 2.4, levels: 5, seed: 174 }));
+  stationFurniture('libPlaylists', (k) => recordShelf(k, frame([L.x0 + 0.25, y, -6.8], [0, 0, -1], [1, 0, 0]), { w: 2.9, h: 2.4, levels: 5, seed: 173 }));
+  stationFurniture('libAlbums', (k) => recordShelf(k, frame([L.x1 - 0.25, y, -6.8], [0, 0, 1], [-1, 0, 0]), { w: 2.7, h: 2.4, levels: 5, seed: 174 }));
 
-  // Cozy Tuscan reading sanctuary furnishing: woven rug, back bookcase, armchair, lamp, crates, plants
-  rug(kit, trs(cx, y, -6.9), 2.8, 4.6, 5);
-  recordShelf(kit, frame([cx, y, z0 - 0.25], [-1, 0, 0], [0, 0, -1]), { w: 4.2, h: 3.0, levels: 7, seed: 171 });
-  armchair(kit, trs(L.x0 + 1.15, y, z0 - 1.15, 0, Math.PI - 0.55, 0), '#b84a3a');
-  out.push(floorLamp(kit, trs(L.x0 + 0.55, y, z0 - 0.75)));
-  crateOfRecords(kit, trs(L.x1 - 1.1, y, z0 - 1.05, 0, -0.35, 0), 0.7, 0.55, 175);
-  pottedPlant(kit, new THREE.Matrix4(), L.x0 + 0.65, y, z1 + 0.6, 1.15, 176, 'monstera');
-  pottedPlant(kit, new THREE.Matrix4(), L.x1 - 0.65, y, z1 + 0.6, 1.05, 177, 'fern');
-  pottedPlant(kit, new THREE.Matrix4(), L.x1 - 0.55, y, z0 - 0.7, 1.1, 178, 'snake');
-  out.push(...pendant(kit, trs(cx, 0, -6.9), spring + hw - 0.1, 2.35, { shade: '#c4673d' }));
+  // to sit in: a rug, an armchair by the window with its lamp and a stool of records, plants in the corners
+  rug(kit, trs(cx, y, -6.8), 2.8, 4.4, 5);
+  armchair(kit, trs(L.x1 - 1.3, y, -4.25, 0, -0.75, 0), '#b84a3a');
+  out.push(floorLamp(kit, trs(L.x1 - 0.68, y, -4.75)));
+  crateOfRecords(kit, trs(L.x1 - 2.25, y, -4.0, 0, -0.5, 0), 0.6, 0.5, 175);
+  pottedPlant(kit, I, L.x0 + 0.5, y, z0 - 0.3, 0.8, 178, 'snake');
+  pottedPlant(kit, I, L.arch.x - 1.75, y, z1 + 0.5, 1.15, 176, 'monstera');
+  pottedPlant(kit, I, L.arch.x + 1.75, y, z1 + 0.5, 1.05, 177, 'fern');
   const vy = (dx) => spring + Math.sqrt(hw ** 2 - dx ** 2);
-  [[-1.3, -5.2, 'pothos'], [1.35, -8.5, 'fern'], [-1.2, -8.7, 'pearls']].forEach(([dx, z, kind], i) => {
-    hangingPlant(kit, trs(cx + dx, vy(dx), z), vy(dx) - 4.1 - (i % 2) * 0.25, 181 + i, kind);
+  [[-1.75, -4.6, 'pothos'], [1.8, -9.1, 'fern'], [-1.7, -9.2, 'pearls']].forEach(([dx, z, kind], i) => {
+    hangingPlant(kit, trs(cx + dx, vy(dx), z), vy(dx) - 3.9 - (i % 2) * 0.25, 181 + i, kind);
   });
+
+  // the light well outside the window: brick walls, ivy, a lemon tree
+  const rose = PALETTES.rose, x0 = L.x0 + 0.2, x1 = L.x1 - 0.2, wz0 = z0 + win.deep;
+  root.add(cotto(kit, x0, x1, well.z, wz0, 186, y));
+  out.push(...brickWall(kit, frame([x1, y, well.z], [-1, 0, 0], [0, 0, -1]), { w: x1 - x0, y1: well.h, seed: 187, pal: rose, openings: [{ type: 'arch', x: (x1 - x0) / 2, y: 0, w: 1.7, h: 2.9, ring: 0.24, stripe: true }] }));
+  const niche = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 3), toon('#c98f6a'));
+  niche.position.set((x0 + x1) / 2, y + 1.5, well.z + 0.12);
+  niche.rotation.y = Math.PI;
+  out.push(niche);
+  out.push(...brickWall(kit, frame([x0, y, well.z], [0, 0, -1], [1, 0, 0]), { w: well.z - wz0, y1: well.h, seed: 188, pal: rose }));
+  out.push(...brickWall(kit, frame([x1, y, wz0], [0, 0, 1], [-1, 0, 0]), { w: well.z - wz0, y1: well.h, seed: 189, pal: rose }));
+  climbingIvy(kit, [
+    { o: [x1, 0, well.z - 0.1], u: [-1, 0, 0], len: x1 - x0, skip: [[2.0, 3.8]] },
+    { o: [x0 + 0.1, 0, well.z], u: [0, 0, -1], len: well.z - wz0 },
+  ], well.h, 190, 5);
+  pottedPlant(kit, I, cx, y, -1.25, 1.9, 191, 'lemon');
+  pottedPlant(kit, I, cx - 1.5, y, -1.6, 1.1, 192, 'geranium');
+  pottedPlant(kit, I, cx + 1.45, y, -1.5, 1.2, 193, 'fern');
+  pottedPlant(kit, I, cx + 2.1, y, -0.8, 1.3, 194, 'geranium');
 }
 
 // ---- the glasshouse --------------------------------------------------------------------------------
@@ -321,15 +431,20 @@ function glasshouse(kit, out) {
   // (west) and the end wall with the door out to the terrace (south)
   const top = G.ridge + 0.3;
   out.push(...brickWall(kit, frame([G.x1, ys, G.z0], [-1, 0, 0], [0, 0, -1]), { w: G.x1 - G.x0, y1: top - ys, seed: 81, pal: honey,
-    openings: [{ type: 'arch', x: G.x1 - (G.sx0 + G.sx1) / 2, y: 0, w: G.sx1 - G.sx0, h: 3.0, ring: 0.26 }] }));
+    openings: [{ type: 'arch', x: G.x1 - (G.sx0 + G.sx1) / 2, y: 0, w: G.sx1 - G.sx0, h: 3.0, ring: 0.26, stripe: true }] }));
   out.push(...brickWall(kit, frame([G.xi1, ys, G.z1], [0, 0, 1], [-1, 0, 0]), { w: G.z0 - G.z1, y1: top - ys, seed: 82, pal: honey }));
   out.push(...brickWall(kit, frame([G.xi0, y, G.z0], [0, 0, -1], [1, 0, 0]), { w: G.z0 - G.z1, y1: 0.8, seed: 83, pal: honey }));
   out.push(...brickWall(kit, frame([G.x0, 0, G.z1], [0, 0, 1], [-1, 0, 0]), { w: GARDEN.z0 - G.z1, y1: y + 0.8, seed: 84, pal: rose }));
-  const door = { type: 'arch', y: 0, w: G.door.w, h: G.door.h, ring: 0.2 };
+  const door = { type: 'arch', y: 0, w: G.door.w, h: G.door.h, ring: 0.2, stripe: true };
   const Si = frame([G.xi0, y, G.z1 + 0.2], [1, 0, 0], [0, 0, 1]);
   const oi = { ...door, x: G.door.x - G.xi0 };
   out.push(...brickWall(kit, Si, { w: G.xi1 - G.xi0, y1: G.eave - y, seed: 85, pal: honey, openings: [oi] }));
   out.push(reveal(Si, oi, 0.2));
+  // majolica round the garden door, on this side
+  const T = createTrim(), dx = oi.x;
+  for (const k of [-1, 1]) plates(T, Si, [[dx + k * 1.3, 2.35, 0.17, k < 0 ? '#3f6e8a' : '#4f7f5f'], [dx + k * 1.62, 1.95, 0.13, '#d9a23a'], [dx + k * 1.28, 1.72, 0.11, '#b4503a']]);
+  stringCourse(T, Si, G.xi1 - G.xi0, 3.3, { proud: 0.08 });
+  out.push(...T.finish());
   out.push(...brickWall(kit, frame([G.x1, 0, G.z1], [-1, 0, 0], [0, 0, -1]), { w: G.x1 - G.x0, y1: G.eave, seed: 86, pal: rose,
     openings: [{ ...door, x: G.x1 - G.door.x, y }] }));
   // the glass: white-painted bars, faint panes. West side from the low wall up to the eave, the roof from the
@@ -420,9 +535,11 @@ export function buildShop({ preview = false } = {}) {
   root.userData.hall = hall;
 
   // ---- shell -------------------------------------------------------------
-  ho.push(cotto(hk, -HALL.x, HALL.x, HALL.z0, HALL.z1, 1));
+  const T = createTrim();
+  ho.push(cotto(hk, -HALL.x, HALL.x, HALL.z0, HALL.z1, 1, 0, { border: true }));
   ho.push(cotto(hk, -2.0, 2.0, -10.5, -11, 9)); // under the hall's back arch
-  sideWalls(hk, ho, HALL.x, HALL.z0, HALL.z1, HALL.spring);
+  const libDoor = LIBRARY.door;
+  sideWalls(hk, ho, HALL.x, HALL.z0, HALL.z1, HALL.spring, { T, holes: preview ? [] : [{ side: 1, z: libDoor.z, w: libDoor.w, h: libDoor.top }] });
   ho.push(barrelVault(hk, { spring: HALL.spring, r: HALL.x, z0: HALL.z0, z1: HALL.z1, seed: 21 }));
   {
     const F = frame([HALL.x, 0, HALL.z0], [-1, 0, 0], [0, 0, -1]);
@@ -430,6 +547,39 @@ export function buildShop({ preview = false } = {}) {
     sh.holes.push(archHole({ x: HALL.x, y: 0, w: 2.0, h: 4.0 }));
     for (const dx of [-3, 3]) sh.holes.push(archHole({ x: HALL.x + dx, y: 0.55, w: 2.3, h: 3.4 }));
     ho.push(plasterPanel(sh, F, PLASTER, 0.05));
+
+    // The vault springs lower than the gallery's shelves reach, so the ribs' corbels and the string course that ties
+    // them together run higher up, on the curve of the vault.
+    const cx = HALL.x, up = Math.sqrt(HALL.x ** 2 - (HALL_COURSE - HALL.spring) ** 2), len = HALL.z0 - HALL.z1;
+    for (let i = 0; i < 5; i++) rib(T, I, { r: HALL.x, spring: HALL.spring, z: HALL.z0 - 0.2 - (i * (len - 0.4)) / 4, from: HALL_COURSE, depth: 0.4, proud: 0.16 });
+    for (const s of [-1, 1]) {
+      const W = s < 0 ? frame([-up, 0, HALL.z0], [0, 0, -1], [1, 0, 0]) : frame([up, 0, HALL.z1], [0, 0, 1], [-1, 0, 0]);
+      stringCourse(T, W, len, HALL_COURSE);
+      // wall lamps between the ribs, over the gallery
+      for (const k of [1, 2]) wallLamp(T, W, len / 2 + (k - 1.5) * ((len - 0.4) / 4) * 2, HALL_COURSE + 0.02);
+    }
+    // the street end: a clock over the door, the course under it, plates between the arches
+    stringCourse(T, F, cx * 2, HALL_COURSE, { gaps: [[0, cx - up], [cx + up, cx * 2]] });
+    wallClock(T, F, cx, 6.6, 0.68);
+    dado(T, F, cx * 2, { h: 0.5, gaps: [[cx - 1.0, cx + 1.0]] });
+    for (const s of [-1, 1]) {
+      plates(T, F, [[cx + s * 1.44, 2.55, 0.15, s < 0 ? '#3f6e8a' : '#d9a23a'], [cx + s * 1.42, 2.12, 0.12, '#b4503a'], [cx + s * 1.45, 1.76, 0.1, '#4f7f5f']]);
+      framedPrint(T, F, cx + s * 2.6, 6.0, 1.05, s < 0 ? 0 : 5);
+    }
+    // the garden end, over the back wing of the gallery: a round window up in the vault, prints either side of
+    // the arch
+    const B = frame([-HALL.x, 0, HALL.z1], [1, 0, 0], [0, 0, 1]);
+    stringCourse(T, B, cx * 2, HALL_COURSE + 0.0, { gaps: [[0, cx - up], [cx - 1.5, cx + 1.5], [cx + up, cx * 2]] });
+    roundel(T, B, cx, OCULUS.y, OCULUS.r, { ring: 0.24, n: 20 });
+    dado(T, B, cx * 2, { gaps: [[cx - 2.0, cx + 2.0]] });
+    [[-3.55, 3.95, 0.72, 1], [3.55, 3.95, 0.72, 7], [-2.45, 5.75, 1.0, 3], [2.45, 5.75, 1.0, 2]].forEach(([x, yy, h, i]) => framedPrint(T, B, cx + x, yy, h, i));
+    for (const s of [-1, 1]) wallLamp(T, B, cx + s * 1.62, 5.2);
+    // glazing bars of the round window
+    for (const a of [0, Math.PI / 2]) rod(hk, B, [cx - Math.cos(a) * OCULUS.r, OCULUS.y - Math.sin(a) * OCULUS.r, -0.25], [cx + Math.cos(a) * OCULUS.r, OCULUS.y + Math.sin(a) * OCULUS.r, -0.25], 0.025, '#efe8da');
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(OCULUS.r, OCULUS.r, 0.5, 32, 1, true).rotateX(Math.PI / 2), toon('#e0c9a0', { side: THREE.DoubleSide }));
+    tube.position.set(0, OCULUS.y, HALL.z1 - 0.25);
+    ho.push(tube);
+    ho.push(...T.finish({ order: 0.2 }));
   }
 
   // ---- hall contents -----------------------------------------------------
@@ -438,11 +588,12 @@ export function buildShop({ preview = false } = {}) {
   for (const z of [-4.4, -7.1]) for (const s of [-1, 1]) binTable(hk, trs(s * 2.05, 0, z, 0, Math.PI / 2, 0), Math.round(z * 10) + s);
   // under the gallery: shelves left, listening corner and shelves right, counter at the back
   recordShelf(hk, frame([-HALL.x + 0.25, 0, -6.3], [0, 0, -1], [1, 0, 0]), { w: 6.2, h: 2.65, levels: 6, seed: 101 });
-  stationFurniture('cubby', (k) => recordShelf(k, frame([HALL.x - 0.25, 0, -6.9], [0, 0, 1], [-1, 0, 0]), { w: 4.2, h: 2.65, levels: 6, seed: 102 }));
-  armchair(hk, frame([4.5, 0, -3.6], [0, 0, 1], [-1, 0, 0]), '#b84a3a');
-  turntable(hk, frame([4.6, 0, -2.6], [0, 0, 1], [-1, 0, 0]));
-  ho.push(floorLamp(hk, trs(5.0, 0, -4.4)));
-  hk.ball.add(trs(4.55, 1.05, -2.45, 0, 0, 0, 0.18, 0.06, 0.18), '#2b2a2e'); // headphones on the cabinet
+  stationFurniture('cubby', (k) => recordShelf(k, frame([HALL.x - 0.25, 0, -7.1], [0, 0, 1], [-1, 0, 0]), { w: 3.6, h: 2.65, levels: 6, seed: 102 }));
+  // (it stops short of the door to the library, z -3.4 .. -4.8)
+  armchair(hk, frame([4.5, 0, -2.75], [0, 0, 1], [-1, 0, 0]), '#b84a3a');
+  turntable(hk, frame([4.85, 0, -1.85], [0, 0, 1], [-1, 0, 0]));
+  ho.push(floorLamp(hk, trs(5.12, 0, -3.18)));
+  hk.ball.add(trs(4.8, 1.05, -1.7, 0, 0, 0, 0.18, 0.06, 0.18), '#2b2a2e'); // headphones on the cabinet
   {
     const C = frame([2.3, 0, -8.85], [1, 0, 0], [0, 0, 1]);
     blk(hk, C, 1.45, 0.5, 0, 2.9, 1.0, 0.7, '#7a5634');
@@ -463,7 +614,7 @@ export function buildShop({ preview = false } = {}) {
   crateOfRecords(hk, trs(-3.9, 0, -9.0, 0, -0.3, 0), 0.7, 0.55, 122);
   crateOfRecords(hk, trs(-3.95, 0.3, -9.05, 0, -0.2, 0), 0.7, 0.55, 123);
   floorTree(hk, trs(-4.7, 0, -0.95), 1.9, 124);
-  floorTree(hk, trs(4.75, 0, -1.0), 2.2, 125);
+  floorTree(hk, trs(4.85, 0, -0.95), 2.2, 125);
   // pendants down the middle, plants hanging from the vault
   for (const z of [-3.0, -6.0, -8.6]) ho.push(...pendant(hk, trs(0, 0, z), 8.9, 3.6, { shade: '#3f6e6a' }));
   const vaultY = (x) => HALL.spring + Math.sqrt(HALL.x ** 2 - x ** 2);
@@ -482,7 +633,7 @@ export function buildShop({ preview = false } = {}) {
 
   // the back arch, down into the lounge (its far face reaches the lounge's lower floor); the lounge's side of it
   // belongs to the lounge, so it is built with the rooms beyond
-  crossWall(kit, out, HALL.z1, HALL.x * 2, HALL.spring, VX * 2, VSPRING, { type: 'arch', y: 0, w: 4.0, h: 4.4, ring: 0.3 }, 31, { y0B: LOUNGE.y });
+  crossWall(kit, out, HALL.z1, HALL.x * 2, HALL.spring, VX * 2, VSPRING, { type: 'arch', y: 0, w: 4.0, h: 4.4, ring: 0.3 }, 31, { y0B: LOUNGE.y, front: { round: { x: HALL.x, ...OCULUS } } });
 
   lounge(kit, out, !preview);
   if (preview) {

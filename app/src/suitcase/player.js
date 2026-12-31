@@ -23,7 +23,7 @@ import { fitObject, ndcBounds } from './fit.js';
 import { createFlights } from './flight.js';
 import { createRecordTray } from './tray.js';
 import { createCaseHover, isNearCaption } from './tuck.js';
-import { searchOpen } from '../search.js';
+import { searchOpen } from '../ledge-search.js';
 import { listenForCoverPickSkip } from '../ui/cover-pick-input.js';
 
 // The case sits in the bottom-left corner, upright: the same three-quarter view as the small window
@@ -55,7 +55,7 @@ export function createPlayer({ renderer, painter, music, camera, onQueue = null,
   place.add(suitcase.root);
   scene.add(place);
   const flights = createFlights({ scene, suitcase, camera, view: ocam });
-  listenForCoverPickSkip(flights.finishScreenPick);
+  listenForCoverPickSkip(() => !searchOpen() && flights.finishScreenPick());   // (in search, Enter and a press are for the next record)
   const tray = createRecordTray({ suitcase, kit: suitcase.recordKit, camera, overlayScene: scene, view: ocam, onDisc: (d) => flights.receive(d) });
   const points = suitcase.fitPoints();
 
@@ -99,7 +99,7 @@ export function createPlayer({ renderer, painter, music, camera, onQueue = null,
       top: ((1 - b.y1) / 2) * H, bottom: ((1 - b.y0) / 2) * H,
     };
     // the caption sits just right of the case, its bottom edge level with the case's
-    // ...and stops short of whatever stands in the other corner (the crate of the 'crate' look)
+    // ...and stops short of whatever stands in the other corner (the shelves' names)
     const edge = Math.min(W - margin, rightBound?.() ?? Infinity);
     caption.dock({ left: caseRect.right + GAP, bottom: H - caseRect.bottom, maxWidth: Math.min(440, edge - caseRect.right - GAP * 2) });
   }
@@ -278,11 +278,12 @@ export function createPlayer({ renderer, painter, music, camera, onQueue = null,
     };
   }
 
-  const drawerScreenPos = () => tray.screenSpan(ocam, {
+  const screenBox = () => ({
     left: 0, top: 0,
     width: renderer.domElement.clientWidth || innerWidth,
     height: renderer.domElement.clientHeight || innerHeight,
   });
+  const drawerScreenPos = () => tray.screenSpan(ocam, screenBox());
 
   return {
     overlay,
@@ -299,6 +300,7 @@ export function createPlayer({ renderer, painter, music, camera, onQueue = null,
     setDrawerCovers(covers = []) { tray.setStackCovers(covers); },
     closeDrawer() { tray.closeHold(); },
     drawerScreenPos,
+    drawerSleeves: (texture) => tray.sleevesOn({ view: ocam, box: screenBox, texture }),
     tray,
     // The caption and case appear together; the lid flicks open the first time (instant for screenshots).
     show(on, instant = false) {
@@ -316,7 +318,7 @@ export function createPlayer({ renderer, painter, music, camera, onQueue = null,
       return { left, right, top, bottom, width: right - left, height: bottom - top, x: left, y: top };
     },
     caseBox,
-    // fn() -> CSS px x the caption must stay left of (the crate's left edge); lays out again now
+    // fn() -> CSS px x the caption must stay left of (the names' left edge); lays out again now
     keepCaptionLeftOf(fn) { rightBound = fn; layout(); },
     relayout: () => layout(),
     tuck(on) { tuckWanted = on; },

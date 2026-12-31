@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { rng } from '../rand.js';
 import { createRackCore, addBox, paint, WOOD, SLEEVE, smooth } from './common.js';
 import { popNear, viewForward, stagePath } from './pop.js';
+import { mustWait } from './turns.js';
 
 const HALF = 0.33;                    // half width of a tower side
 const TIERS = [0.30, 0.86, 1.42];     // pocket floors
@@ -98,6 +99,8 @@ export function createSpinnerRack({ onPick }) {
       root.add(board);
       c.tag.mesh.position.set(0.02, -SLEEVE / 2 - 0.03, 0.012);
     },
+
+    waits: (c, s) => mustWait(c.sleeves, s, () => true, 0.05),
 
     items(c, items) {
       const n = items.length, r = rng(n * 19 + 3);
@@ -211,6 +214,7 @@ export function createSpinnerRack({ onPick }) {
         }
         const T = stagePath(_p, L, rp, xp, pp, { split: 0.75 }); // far out before the bend: the post is right behind
         if (near < 1) shrink = _p.distanceTo(cam) / Math.max(1e-3, _u.distanceTo(cam));
+        s.along = Math.min(1, L / 0.2); // no sliding across under the cursor while still in its pocket
         rp.copy(_p);
         const e2 = T;
         rp.y += s.drop * 0.7;

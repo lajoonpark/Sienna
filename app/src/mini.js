@@ -159,15 +159,17 @@ const tray = createRecordTray({ suitcase, kit: suitcase.recordKit, onDisc: (d) =
 
 // ---- Up next queue (liner.js): records fly to the platter from the carousel or drawer ----
 const drawerScreenPos = () => tray.screenSpan(camera, renderer.domElement.getBoundingClientRect());
+const drawerSleeves = () => tray.sleevesOn({ view: camera, box: () => renderer.domElement.getBoundingClientRect(), texture: (art) => getCover(art, 256).tex });
 const liner = timePart('liner', () => createLiner({
   music,
-  onQueueOpen: ({ showStack }) => tray.openHold(lastState?.art ? [getCover(lastState.art, 256).tex] : [], { showStack }),
+  onQueueOpen: ({ showStack, sleeves }) => tray.openHold(lastState?.art ? [getCover(lastState.art, 256).tex] : [], { showStack, sleeves }),
   onQueueCovers: (items) => {
     const covers = queueStackArts(items).map((art) => getCover(art, 256).tex);
     if (covers.length) tray.setStackCovers(covers);
   },
   onQueueClose: () => tray.closeHold(),
   getDrawerPos: drawerScreenPos,
+  drawerSleeves,
   onPickQueue: (it, idx, from) => {
     const { play, queueIndex } = queuePick(it, idx);
     if (play) startSong(music, suitcase, { play });
@@ -232,10 +234,11 @@ const search = timePart('search', () => createSearch({
   drawer: {
     open: () => {
       if (tray.dispensing) finishPick();   // a record still in the drawer goes straight on first
-      tray.openHold([], { showStack: false });
+      tray.openHold([], { showStack: false, sleeves: 3 });
     },
     close: () => tray.closeHold(),
     origin: drawerScreenPos,
+    sleeves: drawerSleeves(),
   },
 }));
 onOverlay((open) => { if (open) setLamp(drawerScreenPos()); });
